@@ -68,7 +68,10 @@ test('the gate gives no answer while something is unknown', () => {
   const slow = good(); slow.processingDetails.processingStatus = 'processing';
   assert.equal(g({ video: slow }), null);
   assert.deepEqual(g({ record: rec({ sha256: null }) }), ['the upload was interrupted, so its bytes were not fully checked']);
-  assert.deepEqual(g({ details: { ...d, sharedAlbums: ['Trip'] } }), ['in a shared album (Trip)']);
+  // v58: a shared album is no reason to stay; it goes to Delete, where the question warns (the gates still need that yes).
+  assert.equal(g({ details: { ...d, sharedAlbums: ['Trip'] } }), 'ready');
+  assert.deepEqual(g({ details: { ...d, sharedAlbums: ['Trip'] }, record: rec({ sha256: null }) }), ['the upload was interrupted, so its bytes were not fully checked']);
+  assert.deepEqual(g({ details: { ...d, sharedAlbums: undefined } }), ['shared albums unknown']);
   assert.ok(Array.isArray(g({ video: undefined })));
   assert.ok(Array.isArray(g({ channelId: null })));
 });
@@ -90,7 +93,8 @@ test('the comparison never claims what was not checked', () => {
 });
 
 test('plain words', () => {
-  assert.match(plainReason('in a shared album (Trip)'), /shared album “Trip”/);
+  // No album names (v58).
+  assert.equal(plainReason('in a shared album (Trip)'), 'It is in a shared album. Deleting it would take it out of that album for everyone.');
   assert.equal(plainReason('privacy is unlisted, not private'), 'It is Unlisted on YouTube, but you chose Private. Set it back to Private in YouTube Studio, then check again.');
   assert.equal(plainReason('privacy is public, not unlisted'), 'It is Public on YouTube, but you chose Unlisted. Set it back to Unlisted in YouTube Studio, then check again.');
   for (const chosen of VIS) assert.equal(plainReason(`privacy is unknown, not ${chosen}`), 'YouTube did not say who can watch it.');
@@ -224,7 +228,6 @@ test('a faded tile in Choose says where the video is in step 2 (v52)', () => {
   for (const p of ['moving', 'working']) assert.equal(stepTwoWords(p, { s: 'proc', word: '' }), 'Going to YouTube');
   assert.equal(stepTwoWords('look', { s: 'stop', word: 'Missing on YouTube' }), 'Needs a look');
   assert.equal(stepTwoWords('lost', { s: 'cut', word: '' }), 'Needs a look');
-  assert.equal(stepTwoWords('stays', { s: 'held', word: 'In a shared album' }), 'Stays in Google Photos');
   assert.equal(stepTwoWords('stays', { s: 'yt', word: 'Not fully checked' }), 'Stays in Google Photos');
   // Moved before, or on another channel: not shown in Choose, as before.
   assert.equal(stepTwoWords('stays', { s: 'again', word: 'Moved before' }), '');

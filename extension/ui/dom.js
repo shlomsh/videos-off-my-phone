@@ -110,7 +110,9 @@ export function askDeleteMany(title, list, text, yes = 'Delete') {
     const no = h('button', { type: 'button', class: 'btn sec', autofocus: true, onclick: () => d.close('no') }, 'Cancel');
     const d = h('dialog', { class: 'dlg', 'aria-labelledby': 'dlg-title' }, h('div', { class: 'in' },
       h('h2', { id: 'dlg-title' }, title),
-      h('ul', null, list.map(({ pic, name, facts, copy, safe = false }) => h('li', null, h('span', { class: 'pt2' }, pic), h('span', { class: 'stack g4' }, h('strong', null, name), h('span', null, facts), h('span', { class: `line1 ${safe ? 'c-safe' : 'c-stop'}` }, icon(safe ? 'check' : 'stop', 16), copy))))),
+      // shared (v58): in a shared album, so the reader sees which ones the sentence below is about.
+      h('ul', null, list.map(({ pic, name, facts, copy, safe = false, shared = false }) => h('li', null, h('span', { class: 'pt2' }, pic), h('span', { class: 'stack g4' }, h('strong', null, name), h('span', null, facts), h('span', { class: `line1 ${safe ? 'c-safe' : 'c-stop'}` }, icon(safe ? 'check' : 'stop', 16), copy),
+        shared ? h('span', { class: 'line1 shd' }, icon('held', 16), 'In a shared album') : null)))),
       h('p', null, text),
       h('div', { class: 'bt' }, no, h('button', { type: 'button', class: 'btn bare', onclick: () => d.close('yes') }, yes))));
     // A click outside cancels, but not the second click of a double click that opened it.

@@ -106,28 +106,24 @@ export const BACK = {
 /**
  * Step 2 when videos stay in Google Photos (canvas v56/v57, boards E50, E51, E54): after a move, `went` of it
  * went on to Delete and the rest stay; with no move (or after a reload), went is 0 and the counts are all of
- * step 2. Why they stay: `shared` (in a shared album), `broke` (the upload broke off, never checked from start
- * to end), `channel` (on another YouTube channel), `other` (any other reason: no sentence of its own).
+ * step 2. Why they stay: `broke` (the upload broke off, never checked from start to end), `channel` (on another
+ * YouTube channel), `other` (any other reason: no sentence of its own). A shared album is no reason to stay
+ * any more (v58): such a video goes to Delete with the others.
  * Gives { head, sub, note }, or null when none stays. `note` is the footer's note when none went on.
  */
-export function stayWords({ went = 0, shared = 0, broke = 0, channel = 0, other = 0 }) {
-  const stay = shared + broke + channel + other;
+export function stayWords({ went = 0, broke = 0, channel = 0, other = 0 }) {
+  const stay = broke + channel + other;
   if (!(stay > 0)) return null;
   const one = stay === 1;
   const head = went > 0 ? `${went} went on to Delete. ${stay} ${one ? 'stays' : 'stay'} in Google Photos.`
     : one ? 'It is on YouTube. Google Photos keeps it.' : stay === 2 ? 'Both are on YouTube. Google Photos keeps them.' : `All ${stay} are on YouTube. Google Photos keeps them.`;
-  const kinds = [shared, broke, channel].filter((n) => n > 0).length;
+  const kinds = [broke, channel].filter((n) => n > 0).length;
   let sub = '';
   if (kinds === 1 && !other) { // one reason for all of them
-    if (shared) {
-      sub = went > 0
-        ? (one ? 'The one that stays is in a shared album. Deleting it would take it out of that album for everyone.' : `The ${stay} that stay are in a shared album. Deleting them would take them out of that album for everyone.`)
-        : (one ? 'It is in a shared album. Deleting it would take it out of that album for everyone, so it does not go to Delete.' : 'They are in a shared album. Deleting them would take them out of that album for everyone, so they do not go to Delete.');
-    } else if (broke) sub = one ? 'The upload broke off, so it was never checked from start to end.' : 'The uploads broke off, so they were never checked from start to end.';
+    if (broke) sub = one ? 'The upload broke off, so it was never checked from start to end.' : 'The uploads broke off, so they were never checked from start to end.';
     else sub = one ? 'It is on another YouTube channel. Switch channel to check it.' : 'They are on another YouTube channel. Switch channel to check them.';
   } else { // several reasons (E54): each sentence counts its own
     sub = [
-      shared ? `${shared} ${shared === 1 ? 'is in a shared album, so deleting it would take it' : 'are in a shared album, so deleting them would take them'} out of that album for everyone.` : '',
       broke ? `${broke} ${broke === 1 ? 'was never checked from start to end, because its upload broke off' : 'were never checked from start to end, because their uploads broke off'}.` : '',
       channel ? `${channel} ${channel === 1 ? 'is' : 'are'} on another YouTube channel.` : '',
     ].filter(Boolean).join(' ');
@@ -146,19 +142,26 @@ export function nextWords({ mine = 0, total = 0, stays = false }) {
   return stays || before ? { main: 'delete', text: 'Go to Delete', quiet: null, note } : { main: 'delete', text: `Next: delete ${mine}`, quiet: null, note: '' };
 }
 /**
- * The Move dialog's yellow line (v55, board E52): `n` of the `of` ticked videos are in a shared album.
- * Gives { line, leave (the button's words, or null when all of them are in one: v55a, E53) }, or null for none.
+ * The Move dialog's yellow line (v55, board E52; words v58): `n` of the ticked videos are in a shared album.
+ * They move like the others; deleting them later is asked again in Delete. Gives the line, or null for none.
  */
-export function sharedWords(n, of) {
-  if (!(n > 0) || !(of > 0)) return null;
-  const one = n === 1;
-  const rest = one ? 'It will be on YouTube too, but Google Photos keeps it, so it frees no space.' : 'They will be on YouTube too, but Google Photos keeps them, so they free no space.';
-  // All of them (E53): no Leave button, it would leave the box with nothing; Move stays on.
-  if (n >= of) return { line: `${one ? 'It is' : of === 2 ? 'Both are' : `All ${of} are`} in a shared album. ${rest}`, leave: null };
-  return { line: `${n} of these ${of} ${one ? 'is' : 'are'} in a shared album. ${rest}`, leave: one ? 'Leave it out' : `Leave those ${n} out` };
+export function sharedWords(n) {
+  if (!(n > 0)) return null;
+  return n === 1 ? '1 is in a shared album. If you delete it later, it leaves that album for everyone.'
+    : `${n} are in a shared album. If you delete them later, they leave that album for everyone.`;
 }
 /** Step 2 tiles for a video that stays in Google Photos (v55): the same words as the Choose grid (v52), and why. */
-export const STAYS = { text: 'Stays in Google Photos', shared: 'Shared album. Also on YouTube.', broke: 'Not fully checked. Also on YouTube.', also: 'Also on YouTube.', channel: 'On another YouTube channel.' };
+export const STAYS = { text: 'Stays in Google Photos', broke: 'Not fully checked. Also on YouTube.', also: 'Also on YouTube.', channel: 'On another YouTube channel.' };
+/**
+ * Step 3 for a video in a shared album (v58): the comment under its tile, and the sentence in the yes question
+ * for one video (`ask(1, 1)`) or for several (`ask(n, of)`: n of the `of` asked about are in a shared album).
+ */
+export const SHARED_DEL = {
+  tile: 'In a shared album. Deleting it takes it out for everyone.',
+  ask: (n, of = 1) => (!(n > 0) ? '' : of === 1 ? 'It is in a shared album, so deleting it also takes it out of that album for everyone in it.'
+    : n === 1 ? '1 of them is in a shared album, so deleting it also takes it out of that album for everyone in it.'
+      : `${n} of them are in a shared album, so deleting them also takes them out of that album for everyone in it.`),
+};
 /** Step 3 while the videos chosen earlier are still being read: the grey button and its reason. */
 export const READING = { button: 'Delete from Google Photos', why: 'Still reading your videos.' };
 /** The words on the done page that follow how many videos it is about: it or them, and the iPhone's question. */
@@ -225,8 +228,8 @@ export function isoLength(s) {
 
 // The rules answer in exact words; people get plain ones.
 export function plainReason(r) {
-  const album = /^in a shared album \((.*)\)$/.exec(r);
-  if (album) return `It is in the shared album “${album[1]}”. Deleting it removes it there too.`;
+  const album = /^in a shared album \(.*\)$/.test(r);
+  if (album) return 'It is in a shared album. Deleting it would take it out of that album for everyone.'; // no album names (v58)
   const other = /^(.+) is different$/.exec(r);
   if (other) return `${other[1]} is not the same on both sides. Keep the original.`;
   const privacy = /^privacy is (\w+), not (\w+)$/.exec(r);

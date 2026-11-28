@@ -11,7 +11,9 @@ import { rowState, factsFor, differs } from '../ui/rows.js';
 //  2. It is one of two kinds, and only what the dialog said:
 //     bare   no copy: the user marked it, it has no upload record of any kind, and is in no shared album.
 //     moved  on YouTube: its record is a finished upload, and YouTube, asked again just before,
-//            passes every rule of gate.js with no compared fact that is different.
+//            passes every rule of gate.js with no compared fact that is different. One in a shared
+//            album only when `sharedOk` is exactly true: the yes question said that deleting it takes
+//            it out of that album for everyone (v58). It is set per video, never for a whole batch.
 //  3. Name and size are still what the dialog showed.
 //  4. A fresh library list has it, and its content id is the same in three places.
 //  5. It is not in the trash already.
@@ -30,9 +32,9 @@ export function bareReasons({ record, details }) {
 }
 
 /** Why the original of a moved video may not be deleted. Pass only what was just read. Anything unknown counts against it. */
-export function movedReasons({ record, details, video, channelId, duration }) {
+export function movedReasons({ record, details, video, channelId, duration, sharedOk = false }) {
   if (!record?.id || !channelId) return ['no finished upload on record'];
-  const no = unsafeReasons({ record, details, video, channelId });
+  const no = unsafeReasons({ record, details, video, channelId, sharedOk });
   if (no.length) return no;
   if (confirmation(record, video, channelId).level !== 'good') no.push('YouTube is still processing');
   const v = { key: details.key, size: details.size, duration, timestamp: details.timestamp, record };
@@ -57,7 +59,7 @@ export async function lookAgain({ key, contentId }, d) {
   return 'unclear';
 }
 
-export async function trashOne({ key, fileName, size, duration, kind }, d, onState = () => {}) {
+export async function trashOne({ key, fileName, size, duration, kind, sharedOk = false }, d, onState = () => {}) {
   const no = (why) => { throw new StopError(`Nothing was deleted. ${why}`); };
   if (openEnds(await d.entries()).size) no('Look in the trash first: an earlier one is not cleared up.');
   if (kind !== 'bare' && kind !== 'moved') no('It is not known what kind it is.');
@@ -77,7 +79,7 @@ export async function trashOne({ key, fileName, size, duration, kind }, d, onSta
   if (kind === 'moved') { // the last thing that is asked
     let video;
     try { video = await d.getVideo(record.id); } catch { no('YouTube did not answer, so the copy could not be checked.'); }
-    const reasons = movedReasons({ record, details, video, channelId: d.channelId(), duration });
+    const reasons = movedReasons({ record, details, video, channelId: d.channelId(), duration, sharedOk: sharedOk === true });
     if (reasons.length) no(plainReason(reasons[0]));
   }
 

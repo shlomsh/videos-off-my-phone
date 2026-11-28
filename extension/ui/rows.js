@@ -64,8 +64,7 @@ export function rowState(v, c) {
   const meta = `The whole file, ${gb(r.size)}. ${seen}.${pic ? ` ${pic}${vs.frameRateFps ? `, ${Math.round(vs.frameRateFps)} frames a second` : ''}.` : ''}`;
   if (!/^[0-9a-f]{64}$/.test(r.sha256 ?? '')) return out('held', 'yt', 'On YouTube, not fully checked', `${seen}. The upload was interrupted.`, 'held', 'Keep it', 'It was never checked from start to end.');
   const held = c.held?.get(key);
-  const shared = held?.find((x) => x.startsWith('in a shared album'));
-  if (held?.length) return out('held', 'yt', 'Confirmed', meta, 'held', shared ? 'Keep it' : 'Not yet', plainReason(shared ?? held[0]));
+  if (held?.length) return out('held', 'yt', 'Confirmed', meta, 'held', 'Not yet', plainReason(held[0]));
   return out('yt', 'yt', 'Confirmed', meta, 'yt', c.ready?.has(key) ? 'Every check passed' : 'Not compared yet', 'Google Photos has not been compared yet.');
 }
 
@@ -136,10 +135,14 @@ export function factsFor(v, st, d, video) {
 const lostWord = (st) => (['up', 'wait', 'pause', 'lib'].includes(st.s) ? 'Waiting' : ['fail', 'cut'].includes(st.s) ? 'Not there' : ['ask', 'again'].includes(st.s) ? 'Not known' : '');
 export const differs = (facts) => facts.filter((f) => f.m === 'diff');
 
-/** What the rules say about an uploaded video once both sides have answered: null (nothing known yet), 'ready', or the reasons. */
+/**
+ * What the rules say about an uploaded video once both sides have answered: null (nothing known yet), 'ready', or the reasons.
+ * A shared album is no reason to stay (v58): such a video goes to Delete, where its yes question warns about the album,
+ * and only that yes lets trashOne take it. This only decides where it is shown.
+ */
 export function gate({ record, details, video, channelId }) {
   if (!details) return null;
-  const why = unsafeReasons({ record, details, video, channelId });
+  const why = unsafeReasons({ record, details, video, channelId, sharedOk: true });
   return !why.length ? 'ready' : why.some((w) => /still processing/.test(w)) ? null : why;
 }
 
@@ -181,7 +184,7 @@ export function placeOf(st, facts, o = {}) {
 export function stepTwoWords(p, st) {
   if (['moving', 'working'].includes(p)) return 'Going to YouTube';
   if (['look', 'lost'].includes(p)) return 'Needs a look';
-  if (p === 'stays' && st?.s !== 'again' && !/another channel/i.test(st?.word ?? '')) return 'Stays in Google Photos'; // shared album, not fully checked
+  if (p === 'stays' && st?.s !== 'again' && !/another channel/i.test(st?.word ?? '')) return 'Stays in Google Photos'; // not fully checked, or another held reason
   return '';
 }
 
