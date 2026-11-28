@@ -4,6 +4,7 @@ import { trashOne, trashSeveral, bareReasons, movedReasons, lookAgain, openEnds 
 import { trashCall, parseTrashPage, libraryId } from '../extension/lib/photos.js';
 import { StopError } from '../extension/lib/transfer.js';
 import { plainError } from '../extension/ui/text.js';
+import { unsafeReasons } from '../extension/lib/gate.js';
 
 const cid = (k) => `content-id-of-${k}-`.padEnd(27, 'x');
 const A = { key: 'AF1QipA', fileName: 'A.MOV', size: 100, kind: 'bare' };
@@ -206,11 +207,12 @@ test('a moved video: one call, after YouTube was asked last', async () => {
   assert.equal(after, 0, 'nothing else was read between YouTube and the call');
 });
 
-test('a moved video: nothing is sent if either side does not say exactly the right thing', async () => {
+/** Every way a moved video must be refused, from these details (v58: also run with a shared album and the yes flag). */
+function movedRefusals(det = DET) {
   const v = (o) => ({ getVideo: async () => ({ ...VID, ...o }) });
-  const d = (o) => ({ getDetails: async () => ({ ...DET, ...o }) });
+  const d = (o) => ({ getDetails: async () => ({ ...det, ...o }) });
   const r = (o) => ({ getRecord: async () => ({ ...REC, ...o }) });
-  for (const [name, over] of Object.entries({
+  return {
     'no record': { getRecord: async () => null },
     'half sent': r({ state: 'sending' }),
     'uncertain': r({ state: 'uncertain' }),
@@ -248,12 +250,77 @@ test('a moved video: nothing is sent if either side does not say exactly the rig
     'another id from the item': { itemId: async () => cid('B') },
     'already in the trash': { trashList: async () => [{ key: A.key, contentId: cid('A') }] },
     'an earlier one not cleared up': { entries: async () => new Map([['X', { state: 'sending' }]]) },
-  })) {
+  };
+}
+test('a moved video: nothing is sent if either side does not say exactly the right thing', async () => {
+  for (const [name, over] of Object.entries(movedRefusals())) {
     const w = movedWorld(over);
     await assert.rejects(trashOne(M, w.d), undefined, name);
     assert.deepEqual(w.calls, [], name);
     assert.deepEqual(w.notes, [], name);
   }
+});
+
+// ---- v58: a moved video in a shared album, only after a yes to a question that warned about it
+const SHARED = { ...DET, sharedAlbums: ['Trip'] };
+const sharedWorld = (over = {}) => movedWorld({ getDetails: async () => SHARED, ...over });
+
+test('v58: a moved video in a shared album is refused without the flag, and goes with it', async () => {
+  for (const flag of [undefined, false, 'true', 1, {}, [true]]) { // only exactly true counts
+    const w = sharedWorld();
+    await assert.rejects(trashOne({ ...M, sharedOk: flag }, w.d), { message: 'Nothing was deleted. It is in a shared album. Deleting it would take it out of that album for everyone.' }, String(flag));
+    assert.deepEqual([w.calls, w.notes], [[], []], String(flag));
+  }
+  const w = sharedWorld();
+  assert.deepEqual(await trashOne({ ...M, sharedOk: true }, w.d), { state: 'trashed', extra: 0, problem: null });
+  assert.deepEqual(w.calls, [cid('A')]);
+  // The flag changes nothing for one that is in no shared album.
+  const n = movedWorld();
+  assert.equal((await trashOne({ ...M, sharedOk: true }, n.d)).state, 'trashed');
+});
+
+test('v58: with the flag, every other check still refuses a shared one', async () => {
+  for (const [name, over] of Object.entries(movedRefusals(SHARED))) {
+    if (name === 'shared now') continue; // that is the one the flag allows
+    const w = sharedWorld(over);
+    await assert.rejects(trashOne({ ...M, sharedOk: true }, w.d), undefined, name);
+    assert.deepEqual(w.calls, [], name);
+    assert.deepEqual(w.notes, [], name);
+  }
+});
+
+test('v58: the flag never lets a video with no YouTube copy go from a shared album', async () => {
+  const w = world({ getDetails: async (key) => ({ key, fileName: 'A.MOV', size: 100, timestamp: 1, contentId: cid('A'), sharedAlbums: ['Trip'] }) });
+  await assert.rejects(trashOne({ ...A, sharedOk: true }, w.d), /shared album/);
+  assert.deepEqual(w.calls, []);
+});
+
+test('v58: the gate takes a shared album only with sharedOk exactly true; unknown albums always refuse', () => {
+  const all = { record: REC, details: SHARED, video: VID, channelId: 'C' };
+  assert.deepEqual(unsafeReasons(all), ['in a shared album (Trip)']);
+  assert.deepEqual(unsafeReasons({ ...all, sharedOk: 'yes' }), ['in a shared album (Trip)']);
+  assert.deepEqual(unsafeReasons({ ...all, sharedOk: true }), []);
+  assert.deepEqual(unsafeReasons({ ...all, details: { ...DET, sharedAlbums: undefined }, sharedOk: true }), ['shared albums unknown']);
+  assert.deepEqual(unsafeReasons({ ...all, details: { ...SHARED, original: false }, sharedOk: true }), ['not Original quality in Google Photos']);
+  assert.deepEqual(unsafeReasons({ ...all, video: { ...VID, fileDetails: { ...VID.fileDetails, fileSize: '99' } }, sharedOk: true }), ['size at YouTube not confirmed']);
+  assert.deepEqual(movedReasons({ ...all, duration: 5600 }), ['in a shared album (Trip)']);
+  assert.deepEqual(movedReasons({ ...all, duration: 5600, sharedOk: true }), []);
+  assert.deepEqual(movedReasons({ ...all, duration: 5600, sharedOk: true, video: { ...VID, contentDetails: { duration: 'PT9S' } } }), ['Length is different']);
+  assert.deepEqual(movedReasons({ ...all, duration: 5600, sharedOk: true, video: seenAs('public') }), ['privacy is public, not private']);
+});
+
+test('v58: several, one by one: a shared one without its own flag stops it there', async () => {
+  const w = movedWorld();
+  const B = { ...M, key: 'AF1QipB', fileName: 'B.MOV' };
+  w.lib = new Map([[A.key, cid('A')], [B.key, cid('B')]]);
+  const det = { [A.key]: SHARED, [B.key]: { ...SHARED, key: B.key, fileName: 'B.MOV', contentId: cid('B') } };
+  w.d.getDetails = async (key) => det[key];
+  w.d.getVideo = async () => VID;
+  w.d.entries = async () => new Map(w.notes.map(({ k, ...n }) => [k, n]));
+  const r = await trashSeveral([{ ...M, sharedOk: true }, { ...B }], w.d);
+  assert.deepEqual([r.went.map((x) => x.key), r.at, r.why], [[A.key], 1, 'refused']);
+  assert.match(r.outcome.error.message, /shared album/);
+  assert.deepEqual(w.calls, [cid('A')]);
 });
 
 test('says which side did not answer, and why', async () => {

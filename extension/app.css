@@ -444,3 +444,5 @@ body{margin:0}
 .ge .pt4{width:72px;height:40px;border-radius:6px;overflow:hidden;display:block}.ge .pt4 .th{width:100%;height:100%;object-fit:cover;display:block}
 .ge .dlg .bt .lft{margin-right:auto}
 @media (max-width:560px){.ge .dlg .bt .lft{margin-right:0;flex-basis:100%}}
+/* v58: the comment under a step 3 tile, and the row line in the delete question, for a video in a shared album */
+.ge .vid .cap .tsub.shd{display:flex;align-items:flex-start;gap:5px}.ge .shd svg{flex:none;margin-top:1px}.ge .dlg .shd{color:var(--mute);font-weight:400}

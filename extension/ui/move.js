@@ -21,12 +21,11 @@ export function titleSummary({ mode, words, date, text }, first) {
  * saved: the words and box state remembered from the last Move in this Chrome.
  * shared (v55, board E52): a promise of the keys in a shared album (a Set), or null when they could not be read.
  * The Move button waits for it, at most `hold` ms; a later answer still shows while the box is open.
- * leave(keys): "Leave those N out" was pressed; they are out of this box, and the caller unticks them.
+ * The line only tells (v58): they move like the others, and deleting them is asked again in Delete.
  */
-export function askMove({ sub, options, first = 'private', warn = {}, note = '', yes, group, list: all, pic, saved = {}, shared = null, hold = 5000, leave = () => {} }) {
+export function askMove({ sub, options, first = 'private', warn = {}, note = '', yes, group, list: all, pic, saved = {}, shared = null, hold = 5000 }) {
   return new Promise((resolve) => {
-    const out = new Set(); // left out with "Leave those N out"
-    const now = () => all.filter((v) => !out.has(v.key));
+    const now = () => all;
     let known = null; // the keys in a shared album, once read
     let reading = !!shared;
     let paint = () => {}; // redraws the line and the Move button on the open main page
@@ -59,9 +58,8 @@ export function askMove({ sub, options, first = 'private', warn = {}, note = '',
         if (page !== 'main') return;
         const left = now();
         const inAlbum = known ? left.filter((v) => known.has(v.key)) : [];
-        const w = sharedWords(inAlbum.length, left.length);
-        box2.replaceChildren(...(w ? [h('p', { class: 'vwarn' }, icon('held', 20), h('span', { class: 'stack' }, h('span', { 'data-f': 'shline' }, w.line),
-          w.leave ? h('span', null, h('button', { type: 'button', class: 'btn sec sml', 'data-f': 'leaveout', onclick: () => leaveOut(inAlbum.map((v) => v.key)) }, w.leave)) : null))] : []));
+        const line = sharedWords(inAlbum.length);
+        box2.replaceChildren(...(line ? [h('p', { class: 'vwarn' }, icon('held', 20), h('span', { class: 'stack' }, h('span', { 'data-f': 'shline' }, line)))] : []));
         go.disabled = reading || !left.length;
         if (reading) go.setAttribute('aria-busy', 'true'); else go.removeAttribute('aria-busy');
       };
@@ -140,13 +138,6 @@ export function askMove({ sub, options, first = 'private', warn = {}, note = '',
     d.onkeydown = (e) => { if (e.key === 'Escape') esc(e); };
     d.oncancel = esc;
 
-    // "Leave those N out": they leave this box and are unticked; the counts follow, and the box stays open.
-    // It is offered only when some are not in a shared album (v55a, E53), so something is always left.
-    function leaveOut(keys) {
-      for (const k of keys) out.add(k);
-      leave(keys);
-      show('main', now().length ? '[data-f=dlg-yes]' : '[data-f=dlg-no]');
-    }
     let answer = null;
     function finish() {
       const list = now();

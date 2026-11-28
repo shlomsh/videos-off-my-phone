@@ -8,7 +8,7 @@ import { CLIENT_ID, OPEN_SOURCE, PRIVACY_URL, STORE_BUILD } from './config.js';
 import { askRemove, askFinish } from './ui/account.js';
 import { askMove as askMoveDialog } from './ui/move.js';
 import { h, icon as mark, button, link, picture, broken, draw, ask, askDelete, askDeleteMany, askChoice, ring } from './ui/dom.js';
-import { gb, length, clock, day, count, sentLine, timeLeft, plainReason, plainError, isoLength, copiesStay, onlyCopies, PLAYER, READING, doneWords, initial, stoppedWords, STOPPED, BACK, START_INTRO, START_STEPS, stayWords, nextWords, sharedWords, STAYS, halfNote, movingSub, LANES, PLACED_MS, videoLeft } from './ui/text.js';
+import { gb, length, clock, day, count, sentLine, timeLeft, plainReason, plainError, isoLength, copiesStay, onlyCopies, PLAYER, READING, doneWords, initial, stoppedWords, STOPPED, BACK, START_INTRO, START_STEPS, stayWords, nextWords, STAYS, SHARED_DEL, halfNote, movingSub, LANES, PLACED_MS, videoLeft } from './ui/text.js';
 import { allowPlayer, makePlayer, playInWindow, whyNotPlaying, makeClip, endClip } from './ui/player.js';
 import { rowState, placeOf, shownPlace, gridPicks, stepTwoWords, gate, canCopy, factsFor, differs, stopTally } from './ui/rows.js';
 import { VIS, visName, chosenVis, visibility } from './lib/gate.js';
@@ -656,8 +656,6 @@ async function askMove(only = null, before = null) {
       group: 'Who can watch them',
       list: order, pic: thumbOf, saved,
       shared: albums.done, hold: SHARED_WAIT,
-      // "Leave those N out": unticked in Choose, and not moved.
-      leave: (out) => { for (const k of out) sel.delete(k); log(`${count(out.length)} in a shared album left out of this move.`); say(`${count(out.length)} left out.`); render(); },
     });
   } finally { dialog = false; albums.stop(); }
   if (!got || run || (busy && busy.kind !== 'list')) return;
@@ -813,7 +811,9 @@ function verdict(x) {
   // Made less private outside this app: never deleted, whatever else is true.
   if (vis?.way === 'less') return out('stop', 'c-stop', `It is ${visName(vis.actual)} on YouTube.`, `You chose ${visName(vis.chosen)}. It was changed outside this app, so it is not deleted.`);
   if (p === 'youtube') {
-    const open = factsOf(x).filter((f) => !['same', 'fine', 'more', 'asyou'].includes(f.m));
+    // In a shared album (v58): every check passed; deleting it is asked with a warning about the album.
+    const open = factsOf(x).filter((f) => !['same', 'fine', 'more', 'asyou', 'shared'].includes(f.m));
+    if (!open.length && inShared(v.key)) return out('check', 'c-safe', 'Every check passed.', SHARED_DEL.tile);
     return open.length ? out('check', 'c-safe', 'Every check passed.', `${names(open)} ${open.length === 1 ? 'is' : 'are'} not checked.`)
       : out('check', 'c-safe', 'All the same.', [gb(v.size), Number.isFinite(v.timestamp) ? day(v.timestamp) : ''].filter(Boolean).join(', '));
   }
@@ -828,7 +828,7 @@ function verdict(x) {
   if (p === 'lost') return out('fail', 'c-stop', 'It did not arrive.', st.s === 'cut' ? 'The upload broke off. YouTube is asked before it is sent again.' : st.meta);
   if (p === 'moving') return out('clock', 'c-yt', 'Not yet.', st.s === 'pause' ? 'It waits for you to sign in.' : run?.has(v.key) ? 'It is on its way to YouTube.' : st.s === 'cut' ? STOPPED.half : STOPPED.waits);
   if (st.s === 'again') return out('info', 'c-wait', 'Moved before. Not found on YouTube yet.', 'It is not moved again, and it cannot be deleted here.');
-  if (p === 'stays') return /shared album/.test(st.ax) ? out('held', 'c-wait', 'It stays.', st.ax) : out('info', 'c-wait', 'It stays.', /start to end/.test(st.ax) ? 'The upload broke off, so it was never checked from start to end.' : /another channel/i.test(st.word) ? 'It is on another channel. Switch channel to check it.' : st.ax);
+  if (p === 'stays') return out('info', 'c-wait', 'It stays.', /start to end/.test(st.ax) ? 'The upload broke off, so it was never checked from start to end.' : /another channel/i.test(st.word) ? 'It is on another channel. Switch channel to check it.' : st.ax);
   if (st.s === 'proc') return out('clock', 'c-yt', 'Not yet.', 'YouTube is working on it. It moves on by itself.');
   if (st.s === 'sent') return askFailed && !asking ? out('info', 'c-wait', 'Not known now.', 'YouTube did not answer. Nothing is confirmed.') : out('clock', 'c-yt', 'Not yet.', 'It was sent. YouTube is asked about it next.');
   return details.has(v.key) && !details.get(v.key) && !loading ? out('info', 'c-wait', 'Not known now.', 'Google Photos did not give its facts.') : out('clock', 'c-yt', 'Not yet.', 'It is compared with Google Photos now.');
@@ -898,7 +898,11 @@ function learn(key, d, video) {
   if (id) { asked.add(id); if (video) statuses.set(id, video); else statuses.delete(id); }
   judge(key);
 }
-/** A moved video, read again from both sides. Throws why it may not be deleted; else gives what YouTube said just now. */
+/**
+ * A moved video, read again from both sides. Throws why it may not be deleted; else gives { video: what YouTube said
+ * just now, shared: whether Google Photos said just now that it is in a shared album }. A shared album does not stop
+ * it here: the question then says so, and only a yes to that question lets trashOne take it (v58).
+ */
 async function checkCopy(key, duration, signal) {
   fresher += 1; // a poll already out does not overwrite this check
   const no = (why) => { throw new StopError(`Nothing was deleted. ${why}`); };
@@ -913,9 +917,9 @@ async function checkCopy(key, duration, signal) {
   }
   signal.throwIfAborted();
   learn(key, d, video);
-  const why = movedReasons({ record, details: d, video, channelId: channel?.id, duration });
+  const why = movedReasons({ record, details: d, video, channelId: channel?.id, duration, sharedOk: true });
   if (why.length) no(plainReason(why[0]));
-  return video;
+  return { video, shared: d.sharedAlbums.length > 0 }; // a list here: unknown albums were refused above
 }
 /** It is gone from Google Photos on purpose. The record stays, so it is never offered again. */
 async function remembered(key) {
@@ -942,9 +946,10 @@ async function trashNow() {
     return render();
   }
   let checked = null; // what YouTube said in the check just made
+  let shared = false; // in a shared album, as Google Photos said in that check: the question says so
   if (kind === 'moved') {
     let fine = false;
-    await work('check', 'Checking the copy once more', async (signal) => { closePlayer(); checked = await checkCopy(key, v.duration, signal); fine = true; });
+    await work('check', 'Checking the copy once more', async (signal) => { closePlayer(); ({ video: checked, shared } = await checkCopy(key, v.duration, signal)); fine = true; });
     if (!fine) { pick = null; pairing = null; return render(); }
     if (pick !== key) return;
   }
@@ -958,8 +963,9 @@ async function trashNow() {
   const shownAs = visName(seen?.actual) ?? visName(seen?.chosen);
   const facts = [gb(v.size), Number.isFinite(v.timestamp) ? day(v.timestamp) : '', v.duration > 0 ? length(v.duration) : ''].filter(Boolean).join(', ');
   const ok = await askDelete('Delete it from Google Photos?', { pic: thumbOf(key), name: v.fileName, facts, copy: kind === 'moved' ? `On YouTube, ${shownAs}. Checked just now.` : 'It has no YouTube copy.', safe: kind === 'moved' },
-    `${copiesStay(kind === 'moved' ? 1 : 0, 1)}It goes to the Google Photos trash, where you can restore it for 30 days. ${kind === 'moved' ? 'YouTube does not give back the original file.' : 'Then it is gone.'} ${seen?.actual === 'public' ? 'Anyone can watch the YouTube copy. ' : ''}It can leave your iPhone too, when Google Photos syncs there.`, 'Delete from Google Photos');
+    `${copiesStay(kind === 'moved' ? 1 : 0, 1)}It goes to the Google Photos trash, where you can restore it for 30 days. ${kind === 'moved' ? 'YouTube does not give back the original file.' : 'Then it is gone.'} ${shared ? `${SHARED_DEL.ask(1, 1)} ` : ''}${seen?.actual === 'public' ? 'Anyone can watch the YouTube copy. ' : ''}It can leave your iPhone too, when Google Photos syncs there.`, 'Delete from Google Photos');
   if (!ok || pick !== key || (busy && busy.kind !== 'list')) return;
+  what.sharedOk = shared; // the yes was to a question that said so: only then may trashOne take one in a shared album
   await work('trash', 'Moving one video to the trash', () => exclusive(async () => {
     const tabId = await photosTab();
     closePlayer();
@@ -1051,7 +1057,7 @@ async function manyNow(keys) {
       closePlayer();
       for (const i of moved) {
         at = i.v.key;
-        try { i.video = await checkCopy(i.v.key, i.v.duration, signal); } catch (e) { throw signal.aborted ? e : named(e, i.v.fileName); }
+        try { ({ video: i.video, shared: i.shared } = await checkCopy(i.v.key, i.v.duration, signal)); } catch (e) { throw signal.aborted ? e : named(e, i.v.fileName); }
       }
       fine = true;
     });
@@ -1067,15 +1073,17 @@ async function manyNow(keys) {
   if (!keys.every((k) => picks.has(k))) return;
   const n = items.length;
   const nBare = n - moved.length;
-  const rowsShown = items.map(({ v, what, shownAs }) => ({
-    pic: thumbOf(v.key), name: v.fileName, safe: what.kind === 'moved',
+  const nShared = moved.filter((i) => i.shared).length;
+  const rowsShown = items.map(({ v, what, shownAs, shared }) => ({
+    pic: thumbOf(v.key), name: v.fileName, safe: what.kind === 'moved', shared: !!shared,
     facts: [gb(v.size), Number.isFinite(v.timestamp) ? day(v.timestamp) : '', v.duration > 0 ? length(v.duration) : ''].filter(Boolean).join(', '),
     copy: what.kind === 'moved' ? `On YouTube, ${shownAs}. Checked just now.` : 'It has no YouTube copy.',
   }));
   const ok = await askDeleteMany(`Delete these ${n} from Google Photos?`, rowsShown,
-    `${copiesStay(moved.length, n)}They go to the Google Photos trash, where you can restore them for 30 days. ${onlyCopies(nBare)}They are deleted one by one, and it stops at the first problem. They can leave your iPhone too, when Google Photos syncs there.`,
+    `${copiesStay(moved.length, n)}They go to the Google Photos trash, where you can restore them for 30 days. ${onlyCopies(nBare)}${nShared ? `${SHARED_DEL.ask(nShared, n)} ` : ''}They are deleted one by one, and it stops at the first problem. They can leave your iPhone too, when Google Photos syncs there.`,
     `Delete ${n} from Google Photos`);
   if (!ok || !keys.every((k) => picks.has(k)) || (busy && busy.kind !== 'list')) return;
+  for (const i of moved) i.what.sharedOk = i.shared === true; // each one only as that question said it
   many = { n, index: 0, went: 0, stop: false };
   await work('trash', `Moving ${n} videos to the trash`, () => exclusive(async () => {
     const tabId = await photosTab();
@@ -1727,16 +1735,17 @@ const withYouTube = (x) => x.p === 'working' && (x.st.s === 'proc' || x.st.s ===
 const ytAt = (x) => (x.v.record?.id && best.get(x.v.record.id)) || null;
 /** Looked for on the channel in this visit, and not found there (E37, E38). */
 const lostOnYT = (x) => x.st.s === 'again' && notFound.has(x.v.key);
-/** Why it stays in Google Photos: in a shared album, or its upload broke off and it was never checked from start to end. */
-const isShared = (x) => x.p === 'stays' && /shared album/.test(x.st.ax ?? '');
-const isBroke = (x) => x.p === 'stays' && !isShared(x) && /start to end/.test(x.st.ax ?? '');
+/** Why it stays in Google Photos: its upload broke off and it was never checked from start to end, or it is on another channel. A shared album is no reason (v58). */
+const isBroke = (x) => x.p === 'stays' && /start to end/.test(x.st.ax ?? '');
 const isChannel = (x) => x.p === 'stays' && x.st.s !== 'again' && /another channel/i.test(x.st.word ?? '');
 /** Why these stay, counted for stayWords (v55a). "Moved before" ones are not on YouTube as far as known, so not counted. */
 const whyStay = (rows) => {
   const on = rows.filter((x) => x.p === 'stays' && x.st.s !== 'again');
-  const [shared, broke, channel] = [on.filter(isShared).length, on.filter(isBroke).length, on.filter(isChannel).length];
-  return { shared, broke, channel, other: on.length - shared - broke - channel };
+  const [broke, channel] = [on.filter(isBroke).length, on.filter(isChannel).length];
+  return { broke, channel, other: on.length - broke - channel };
 };
+/** In a shared album, as Google Photos last said (v58). Unknown is not shown as shared; the gates refuse it anyway. */
+const inShared = (key) => details.get(key)?.sharedAlbums?.length > 0;
 /** The one state under a picture. */
 function caption(x) {
   const { st, p, v } = x;
@@ -1768,7 +1777,7 @@ function caption(x) {
   if (p === 'stays') {
     // v55, v55a: the same words as the Choose grid (v52), with the reason under them.
     if (isChannel(x)) return out('info', STAYS.text, 'mute', undefined, { sub: STAYS.channel, wrap: true });
-    return isShared(x) ? out('held', STAYS.text, 'mute', undefined, { sub: STAYS.shared, wrap: true }) : out('info', STAYS.text, 'mute', undefined, { sub: isBroke(x) ? STAYS.broke : STAYS.also, wrap: true });
+    return out('info', STAYS.text, 'mute', undefined, { sub: isBroke(x) ? STAYS.broke : STAYS.also, wrap: true });
   }
   if (withYouTube(x)) {
     // A known % fills the bar; without one, the bar is striped and the line counts up from the upload.
@@ -2116,7 +2125,7 @@ function delTile(x) {
   return h('li', { 'data-key': v.key, 'data-deep': true }, h('div', { class: 'vid' },
     h('input', { class: 'cb', type: 'checkbox', checked: on, 'data-f': `del-${v.key}`, 'aria-label': `Delete ${name}, ${when}, ${gb(v.size)}, ${there ? 'on YouTube' : 'no YouTube copy'}`, onclick: (e) => delClick(e, v.key) }),
     h('button', { type: 'button', class: 'pic', 'data-f': `watch-${v.key}`, 'aria-label': there ? `Look at both copies of ${name}, ${when}` : `Watch ${name}, ${when}`, onclick: () => (there ? pair(v.key) : watch(v.key)) }, thumbOf(v.key), v.duration > 0 ? h('span', { class: 'len' }, length(v.duration)) : null),
-    h('span', { class: 'cap' }, h('b', null, gb(v.size)), there ? h('span', { class: 'line1 c-safe' }, mark('check', 16), 'On YouTube') : h('span', { class: 'line1 c-stop' }, mark('stop', 16), 'No YouTube copy'))));
+    h('span', { class: 'cap' }, h('b', null, gb(v.size)), there ? h('span', { class: 'line1 c-safe' }, mark('check', 16), 'On YouTube') : h('span', { class: 'line1 c-stop' }, mark('stop', 16), 'No YouTube copy'), there && inShared(v.key) ? h('span', { class: 'tsub wrap shd' }, mark('held', 14), SHARED_DEL.tile) : null)));
 }
 /** A click on a tick in the list. Up to PER in all; with Shift, from the last tick clicked on this page (v57, board E61). */
 function delClick(e, key) {

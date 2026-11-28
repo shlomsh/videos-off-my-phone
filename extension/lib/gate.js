@@ -22,8 +22,10 @@ const visOk = (vis) => vis.way === 'same' || vis.way === 'more';
 /**
  * Decides whether a moved video passes every check. Returns the reasons it does
  * not; an empty list means it passes. Anything missing counts against it.
+ * A video in a shared album is refused unless `sharedOk` is exactly true: the user said yes to a
+ * question that said deleting it takes it out of that album for everyone (v58). Unknown albums always refuse.
  */
-export function unsafeReasons({ record, details, video, channelId }) {
+export function unsafeReasons({ record, details, video, channelId, sharedOk = false }) {
   const no = [];
   const need = (ok, why) => { if (!ok) no.push(why); };
   if (record?.state !== 'uploaded' || !record.id) return ['no finished upload on record'];
@@ -35,7 +37,7 @@ export function unsafeReasons({ record, details, video, channelId }) {
   need(details.original, 'not Original quality in Google Photos');
   need(record.size > 0 && record.size === details.size, 'the Google Photos file changed since the upload');
   need(Array.isArray(details.sharedAlbums), 'shared albums unknown');
-  need(!details.sharedAlbums?.length, `in a shared album (${(details.sharedAlbums ?? []).join(', ')})`);
+  need(sharedOk === true || !details.sharedAlbums?.length, `in a shared album (${(details.sharedAlbums ?? []).join(', ')})`);
 
   const s = video.status ?? {};
   if (s.uploadStatus === 'failed' || s.uploadStatus === 'rejected' || s.uploadStatus === 'deleted') {
