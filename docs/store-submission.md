@@ -44,7 +44,7 @@ Prepared 26 Nov 2026 from `extension/manifest.json` 0.11.0 and [listing.md](list
 > WHAT YOU SHOULD KNOW
 > • Google Photos has no public interface for this. The extension uses the same internal web calls the Google Photos website uses, in your own open Google Photos tab, with your existing session. It never sees your password. If Google changes these calls, the extension stops and deletes nothing.
 > • It can upload to YouTube and read what it uploaded. It cannot delete or change anything on YouTube.
-> • Videos in shared albums are never deleted: they can go to YouTube, but Google Photos keeps them.
+> • A video in a shared album is deleted only after a yes to a question that says it also leaves that album for everyone in it.
 > • YouTube does not give the original file back. Keep another copy of anything you can't replace.
 > • YouTube has daily upload limits.
 > • The steps for removing the videos from your phone are written for iPhone.
