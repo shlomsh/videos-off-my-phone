@@ -225,7 +225,8 @@ async function resumeSignIn() {
 // Two uploads at a time (v56) share one pause: while it waits, the other one waits for it too.
 // `sig` (else the work's own signal) ends the wait, so one upload can be stopped with the other.
 const authFor = (signal) => async (force, sig = signal) => {
-  if (want) await pausedUntil(want, sig);
+  // Just signed in: that token is fresh, so it is not renewed again at once.
+  if (want) { await pausedUntil(want, sig); force = false; }
   try { return await yt.getToken(CLIENT_ID, force); } catch (e) { log(`Sign-in was not renewed automatically (${e.message}).`); }
   sig.throwIfAborted();
   if (!want) {
