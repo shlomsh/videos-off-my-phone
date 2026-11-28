@@ -13,9 +13,9 @@ Note for 1: the extension ID is pinned by `key` in manifest.json, and the Google
 
 Last updated: 26 Nov 2026. 0.13.1 pushed for the store (Unlisted, new listing text). 0.13.0 was submitted, then its review cancelled to send 0.13.1 in one review (your choice, 26 Nov 2026).
 
-## 0.13.2 (28 Nov 2026): built on local main, not pushed
+## 0.14.0 (28 Nov 2026), first built as 0.13.2: sent for review
 v56 two at a time in step 2 (approved: "Yes, approve v56"; "Yes, 0.13.2") and v57 choose many at once: Shift-click, Shift+Space, "Tick all on this page", "Tick all N" in step 3, still up to 6 per yes (approved: "Yes, approve v57"; "Yes, 0.13.2"). 195 unit tests and 667 stand-in end-to-end checks pass.
-- Push only after 0.13.1 is published: while 0.13.1 is in review, the store step of the Release workflow fails (PENDING_REVIEW), and a new upload would restart the review.
+- 0.13.1 was approved and published on 28 Nov 2026 (Unlisted). 0.13.2 was tagged on GitHub but never reached the store; at the owner's wish the same code goes out as 0.14.0.
 - Also in 0.13.2 (owner's direct words, 28 Nov 2026): Cmd-click, Shift-click anywhere on a tile and a mouse drag to tick, in Choose and Delete; a moved video in a shared album leaves step 2 and goes to Delete, deletable only after a yes that warns it leaves the album for everyone (replaces v55/v55a). 203 unit tests and 685 stand-in end-to-end checks pass.
 - Store listing: the shared-album bullet must be replaced in the dashboard before submitting (docs/store-submission.md). The live privacy page still says shared-album videos are never deleted.
 - [ ] Try it on the real account: two uploads at once, Cmd/Shift-click and drag, a shared-album video in Delete.
