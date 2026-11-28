@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { rangeKeys, pageKeys, applyTicks } from '../extension/ui/range.js';
+import { rangeKeys, pageKeys, applyTicks, boxOf, lassoKeys } from '../extension/ui/range.js';
 import { GROUP } from '../extension/ui/text.js';
 
 // A page in screen order: A to F; C and E are faded (In Delete, Needs a look, Stays, Cannot be moved).
@@ -74,10 +74,30 @@ test('the bar after a group tick: the count and the sizes of the first and the l
 });
 
 test('the words of the tip and the page buttons', () => {
-  assert.equal(GROUP.tip, 'Tip: tick one, then Shift-click another to tick all between.');
+  assert.equal(GROUP.tip, 'Tip: Shift-click to tick all between, or drag across them.');
   assert.equal(GROUP.all(false), 'Tick all on this page');
   assert.equal(GROUP.all(true), 'Untick all on this page');
   assert.equal(GROUP.del(5, false), 'Tick all 5');
   assert.equal(GROUP.del(6, false), 'Tick all 6');
   assert.equal(GROUP.del(5, true), 'Untick all');
+});
+
+test('the lasso: the rectangle between two points, whichever way the mouse went', () => {
+  assert.deepEqual(boxOf({ x: 10, y: 20 }, { x: 110, y: 220 }), { left: 10, top: 20, right: 110, bottom: 220 });
+  assert.deepEqual(boxOf({ x: 110, y: 220 }, { x: 10, y: 20 }), { left: 10, top: 20, right: 110, bottom: 220 });
+  assert.deepEqual(boxOf({ x: 110, y: 20 }, { x: 10, y: 220 }), { left: 10, top: 20, right: 110, bottom: 220 });
+});
+
+test('the lasso ticks the tiles it touches that can be ticked, in screen order', () => {
+  // Two rows of three, 100 wide and 100 high, 20 apart. B2 is faded.
+  const tile = (key, col, row, can = true) => ({ key, can, left: col * 120, top: row * 120, right: col * 120 + 100, bottom: row * 120 + 100 });
+  const tiles = [tile('A1', 0, 0), tile('B1', 1, 0), tile('C1', 2, 0), tile('A2', 0, 1), tile('B2', 1, 1, false), tile('C2', 2, 1)];
+  // Across the first row only.
+  assert.deepEqual(lassoKeys(boxOf({ x: 50, y: 50 }, { x: 250, y: 60 }), tiles), ['A1', 'B1', 'C1']);
+  // Down and across both rows, drawn backwards: the faded one is skipped; screen order, not drag order.
+  assert.deepEqual(lassoKeys(boxOf({ x: 250, y: 150 }, { x: 50, y: 50 }), tiles), ['A1', 'B1', 'C1', 'A2', 'C2']);
+  // In a gap only: nothing.
+  assert.deepEqual(lassoKeys(boxOf({ x: 102, y: 10 }, { x: 118, y: 230 }), tiles), []);
+  // Touching an edge counts.
+  assert.deepEqual(lassoKeys(boxOf({ x: 100, y: 0 }, { x: 110, y: 10 }), tiles), ['A1']);
 });
