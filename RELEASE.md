@@ -13,6 +13,11 @@ Note for 1: the extension ID is pinned by `key` in manifest.json, and the Google
 
 Last updated: 26 Nov 2026. 0.13.1 pushed for the store (Unlisted, new listing text). 0.13.0 was submitted, then its review cancelled to send 0.13.1 in one review (your choice, 26 Nov 2026).
 
+## 0.13.2 (28 Nov 2026): built on local main, not pushed
+v56 two at a time in step 2 (approved: "Yes, approve v56"; "Yes, 0.13.2") and v57 choose many at once: Shift-click, Shift+Space, "Tick all on this page", "Tick all N" in step 3, still up to 6 per yes (approved: "Yes, approve v57"; "Yes, 0.13.2"). 195 unit tests and 667 stand-in end-to-end checks pass.
+- Push only after 0.13.1 is published: while 0.13.1 is in review, the store step of the Release workflow fails (PENDING_REVIEW), and a new upload would restart the review.
+- [ ] Try it on the real account: two uploads at once, a Shift-click range, Tick all.
+
 ## 0.13.0 (26 Nov 2026): built, being tested on the real account
 Merged on local main. 158 unit tests and 405 stand-in end-to-end checks pass. Pushing main starts the Release workflow; the store step needs your approval (0.11.2 review already cancelled).
 - [x] Progress while YouTube works (v44), the Stop fixes (Stop then Continue resumes the same upload), and the stopped page with "Put them back in Choose" (v51–v53).
