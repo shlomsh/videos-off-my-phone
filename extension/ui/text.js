@@ -51,7 +51,7 @@ export const STOPPED = {
 };
 /** Step 3, a video with no YouTube copy goes back to Choose (canvas v54). Never "Undo delete": nothing was deleted. */
 /**
- * Choosing many at once (canvas v57, boards E58 to E61). The bar after a Shift-click counts the videos of
+ * Choosing many at once (v57, canvas version 60, boards E58 to E61). The bar after a Shift-click counts the videos of
  * the range, from the size of its first to its last, in screen order. `on` false: the range was unticked.
  */
 export const GROUP = {

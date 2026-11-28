@@ -50,7 +50,7 @@ let putBar = null; // the dark bar after "Put them back in Choose" in step 2: { 
 let plus = null; // the "+N" on the Delete pill, until the next press or Undo: { n, seq }
 let backBar = null; // the dark bar in step 3 after "Back to Choose" (canvas v54): { keys, seq }
 let seq = 0;
-let groupBar = null; // the dark bar after a Shift-click or "Tick all on this page" in the grid (canvas v57): { keys, on, was (the keys ticked before), text, back, seq }
+let groupBar = null; // the dark bar after a Shift-click or "Tick all on this page" in the grid (v57, canvas version 60): { keys, on, was (the keys ticked before), text, back, seq }
 let pin = null; // the last tick clicked in the grid, where a Shift-click starts: { key, page, sort }
 let delPin = null; // the same in the step 3 list: { key, page }
 let shiftUsed = true; // Shift-click was used once: the tip is not shown any more (read at the start)
@@ -1371,7 +1371,7 @@ function goDelete() {
   go(3);
   if (b) { sentBar = b; render(); focusOn('undosend'); }
 }
-// ---- choosing many at once (canvas v57): Shift-click, Shift+Space and "Tick all on this page"
+// ---- choosing many at once (v57, canvas version 60): Shift-click, Shift+Space and "Tick all on this page"
 /** A video in the grid that can be ticked: not faded, and it can be moved. */
 const canTick = (x) => !awayOf(x) && canCopy(x.st.s);
 /** The page in view as it is now, in screen order: looked up when clicked, as kept elements keep their first handler. */
@@ -2071,7 +2071,7 @@ function delTile(x) {
     h('button', { type: 'button', class: 'pic', 'data-f': `watch-${v.key}`, 'aria-label': there ? `Look at both copies of ${name}, ${when}` : `Watch ${name}, ${when}`, onclick: () => (there ? pair(v.key) : watch(v.key)) }, thumbOf(v.key), v.duration > 0 ? h('span', { class: 'len' }, length(v.duration)) : null),
     h('span', { class: 'cap' }, h('b', null, gb(v.size)), there ? h('span', { class: 'line1 c-safe' }, mark('check', 16), 'On YouTube') : h('span', { class: 'line1 c-stop' }, mark('stop', 16), 'No YouTube copy'))));
 }
-/** A click on a tick in the list. Up to PER in all; with Shift, from the last tick clicked on this page (canvas v57, E61). */
+/** A click on a tick in the list. Up to PER in all; with Shift, from the last tick clicked on this page (v57, board E61). */
 function delClick(e, key) {
   if (e.shiftKey && delRange(key)) return;
   if (!e.target.checked) picks.delete(key); else if (ticked().length < PER) picks.add(key); else e.target.checked = false;

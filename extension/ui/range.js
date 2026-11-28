@@ -1,4 +1,4 @@
-// Choosing many at once (canvas v57, boards E58 to E61): Shift-click and "Tick all on this page".
+// Choosing many at once (v57, canvas version 60, boards E58 to E61): Shift-click and "Tick all on this page".
 // Pure: the page in view goes in as a list in screen order, [{ key, can }], `can` false for a faded one.
 
 /**
