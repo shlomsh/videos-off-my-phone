@@ -18,7 +18,7 @@
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="The phone’s warnings: Couldn’t back up your phone. Can’t install the update. Storage almost full.">
 <meta name="twitter:card" content="summary_large_image">
-<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://videos-off-my-phone.vercel.app/#site","url":"https://videos-off-my-phone.vercel.app/","name":"Videos Off My Phone"},{"@type":"SoftwareApplication","name":"Videos Off My Phone","url":"https://videos-off-my-phone.vercel.app/","description":"Free and open source Chrome extension. Move big videos from Google Photos to your own YouTube channel, which doesn't use your Google storage, then delete the originals.","applicationCategory":"BrowserApplication","operatingSystem":"Chrome","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"license":"https://opensource.org/licenses/MIT","sameAs":["https://github.com/shlomsh/videos-off-my-phone"],"image":"https://videos-off-my-phone.vercel.app/og.jpg","author":{"@type":"Person","name":"Shlomi Shemesh","url":"https://github.com/shlomsh"}}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://videos-off-my-phone.vercel.app/#site","url":"https://videos-off-my-phone.vercel.app/","name":"Videos Off My Phone"},{"@type":"SoftwareApplication","name":"Videos Off My Phone","url":"https://videos-off-my-phone.vercel.app/","description":"Free and open source Chrome extension. Move big videos from Google Photos to your own YouTube channel, which doesn't use your Google storage, then delete the originals.","applicationCategory":"BrowserApplication","operatingSystem":"Chrome","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"license":"https://opensource.org/licenses/MIT","sameAs":["https://github.com/shlomsh/videos-off-my-phone"],"image":"https://videos-off-my-phone.vercel.app/og.jpg","installUrl":"https://chromewebstore.google.com/detail/imkmnploomooalicacgniiicblmfclka","downloadUrl":"https://chromewebstore.google.com/detail/imkmnploomooalicacgniiicblmfclka","author":{"@type":"Person","name":"Shlomi Shemesh","url":"https://github.com/shlomsh"}}]}</script>
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="preload" href="/atlas.webp" as="image" type="image/webp">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -57,6 +57,7 @@ a{color:var(--link)}
 .brand svg{width:30px;height:30px;flex:none}
 .bar a.quiet{font-size:15px;color:inherit}
 .soon{font-size:14px;font-weight:600;padding:6px 14px;border-radius:99px;border:1px solid currentColor;white-space:nowrap}
+a.soon{color:inherit;text-decoration:none}a.soon:hover{box-shadow:inset 0 0 0 1px currentColor}
 
 main{position:relative;z-index:1}
 .scene{position:relative}
@@ -290,7 +291,7 @@ footer a{color:var(--go)}
   <a class="brand" href="#top"><svg viewBox="16 16 96 96" aria-hidden="true"><defs><linearGradient id="vomS" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b82ff"/><stop offset=".33" stop-color="#1fc878"/><stop offset=".66" stop-color="#ffbf1f"/><stop offset="1" stop-color="#ff5b4f"/></linearGradient><linearGradient id="vomB" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff5b4f"/><stop offset="1" stop-color="#ff2f87"/></linearGradient></defs><rect x="16.75" y="16.75" width="94.5" height="94.5" rx="26" fill="#fff" stroke="#e3e7f3" stroke-width="1.5"/><rect x="30" y="37" width="38" height="62" rx="10" fill="none" stroke="url(#vomS)" stroke-width="7"/><circle cx="49" cy="89" r="2.8" fill="#ff5b4f"/><path d="M60 70l8-8" stroke="#ffbf1f" stroke-width="5" stroke-linecap="round"/><circle cx="83" cy="45" r="19" fill="url(#vomB)"/><path d="M78 36v18l14-9z" fill="#fff"/></svg>Videos Off My Phone</a>
   <a class="quiet" href="/how-it-works">How it works</a>
   <a class="quiet" href="/privacy">Privacy</a>
-  <span class="soon">Coming soon<span class="wide"> to Chrome</span></span>
+  <a class="soon" href="https://chromewebstore.google.com/detail/imkmnploomooalicacgniiicblmfclka">Add to Chrome</a>
 </header>
 
 <main id="top">
@@ -395,8 +396,8 @@ footer a{color:var(--go)}
     </ul>
     <p class="plain">Your videos go straight from Google Photos to your own YouTube channel, in your own browser. The code is open (MIT), so anyone can read every line.</p>
     <div class="cta">
-      <a class="btn" href="https://github.com/shlomsh/videos-off-my-phone">Read the code</a>
-      <span class="btn sec">Add to Chrome: coming soon</span>
+      <a class="btn" href="https://chromewebstore.google.com/detail/imkmnploomooalicacgniiicblmfclka">Add to Chrome</a>
+      <a class="btn sec" href="https://github.com/shlomsh/videos-off-my-phone">Read the code</a>
     </div>
   </div>
   <div class="wrap know">

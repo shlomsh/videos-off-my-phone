@@ -29,6 +29,7 @@ a{color:var(--link)}
 .bar a.quiet{font-size:15px;color:inherit}
 .bar a.quiet[aria-current=page]{text-decoration-thickness:2px;text-underline-offset:4px}
 .soon{font-size:14px;font-weight:600;padding:6px 14px;border-radius:99px;border:1px solid currentColor;white-space:nowrap}
+a.soon{color:inherit;text-decoration:none}a.soon:hover{box-shadow:inset 0 0 0 1px currentColor}
 
 /* Buttons */
 .cta{display:flex;gap:12px;flex-wrap:wrap}

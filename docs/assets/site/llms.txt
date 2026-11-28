@@ -6,7 +6,7 @@ Videos Off My Phone moves your biggest videos from Google Photos to your own You
 
 The app runs only in your own Chrome. It has no server, no account with us, no ads, no analytics and no tracking. Your videos go straight from Google Photos to your own YouTube channel through your browser.
 
-Made by Shlomi Shemesh, an independent developer. Google Photos and YouTube are trademarks of Google LLC. This extension is not made or endorsed by Google. Add to Chrome: coming soon.
+Made by Shlomi Shemesh, an independent developer. Google Photos and YouTube are trademarks of Google LLC. This extension is not made or endorsed by Google. Add to Chrome: https://chromewebstore.google.com/detail/imkmnploomooalicacgniiicblmfclka
 
 ## Good to know
 
