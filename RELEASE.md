@@ -16,7 +16,9 @@ Last updated: 26 Nov 2026. 0.13.1 pushed for the store (Unlisted, new listing te
 ## 0.13.2 (28 Nov 2026): built on local main, not pushed
 v56 two at a time in step 2 (approved: "Yes, approve v56"; "Yes, 0.13.2") and v57 choose many at once: Shift-click, Shift+Space, "Tick all on this page", "Tick all N" in step 3, still up to 6 per yes (approved: "Yes, approve v57"; "Yes, 0.13.2"). 195 unit tests and 667 stand-in end-to-end checks pass.
 - Push only after 0.13.1 is published: while 0.13.1 is in review, the store step of the Release workflow fails (PENDING_REVIEW), and a new upload would restart the review.
-- [ ] Try it on the real account: two uploads at once, a Shift-click range, Tick all.
+- Also in 0.13.2 (owner's direct words, 28 Nov 2026): Cmd-click, Shift-click anywhere on a tile and a mouse drag to tick, in Choose and Delete; a moved video in a shared album leaves step 2 and goes to Delete, deletable only after a yes that warns it leaves the album for everyone (replaces v55/v55a). 203 unit tests and 685 stand-in end-to-end checks pass.
+- Store listing: the shared-album bullet must be replaced in the dashboard before submitting (docs/store-submission.md). The live privacy page still says shared-album videos are never deleted.
+- [ ] Try it on the real account: two uploads at once, Cmd/Shift-click and drag, a shared-album video in Delete.
 
 ## 0.13.0 (26 Nov 2026): built, being tested on the real account
 Merged on local main. 158 unit tests and 405 stand-in end-to-end checks pass. Pushing main starts the Release workflow; the store step needs your approval (0.11.2 review already cancelled).
