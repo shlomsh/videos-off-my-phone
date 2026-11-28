@@ -193,8 +193,20 @@ li.kept i{color:var(--safe)}
   box-shadow:0 2px 6px rgba(0,0,0,.2),0 14px 36px rgba(0,0,0,.32);transition:transform .2s}
 #play:hover{transform:scale(1.06)}
 #play svg{width:38%;margin-left:6%}
-.cap{position:absolute;left:0;right:0;bottom:0;padding:18px 22px;color:#fff;font-size:clamp(15px,1.5vw,20px);font-weight:600;
-  background:linear-gradient(transparent,rgba(18,20,23,.82));text-align:left}
+/* The demo plays in YouTube's player (the owner's call), in its own window over the page, apart from the scrolling story.
+   Nothing from YouTube loads until Play is pressed; closing the window removes the player. */
+#player{width:min(1120px,calc(100vw - 24px),calc((100dvh - 190px) * 16 / 9 + 28px));max-width:none;max-height:none;overflow:visible;
+  padding:14px;border:0;border-radius:18px;background:#fff;color:#0e0f12;box-shadow:0 24px 80px rgba(0,0,0,.5)}
+#player::backdrop{background:rgba(12,14,18,.86)}
+#player[open]{animation:pop .2s cubic-bezier(.3,0,.2,1)}
+@keyframes pop{from{opacity:0;transform:scale(.97)}}
+@media (prefers-reduced-motion:reduce){#player[open]{animation:none}}
+html:has(#player[open]){overflow:hidden}
+.yt{width:100%;aspect-ratio:16/9;border-radius:10px;overflow:hidden;background:#000}
+.yt iframe{display:block;width:100%;height:100%;border:0}
+#pclose{position:absolute;right:0;bottom:calc(100% + 10px);width:44px;height:44px;border-radius:50%;border:0;padding:0;background:rgba(255,255,255,.14);color:#fff;display:grid;place-items:center;cursor:pointer;transition:background .15s}
+#pclose:hover{background:rgba(255,255,255,.26)}
+#pclose svg{width:20px;height:20px}
 .under{position:fixed;z-index:2;margin:0;text-align:center;color:var(--fg-mute);font-size:16px;opacity:var(--o,0)}
 
 /* 5. Storage again, and now it is free */
@@ -363,9 +375,12 @@ footer a{color:var(--go)}
 
 <div id="screen" class="say">
   <button id="play" type="button" aria-label="Play the demo video"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M9 4v32l28-16z" fill="#121417"/></svg></button>
-  <div class="cap" id="cap" aria-live="polite">Tick the big ones.</div>
 </div>
-<p class="under say" id="under">About a minute. Silent, with captions.</p>
+<p class="under say" id="under">About a minute. Silent, with captions. The videos in it are drawn examples.</p>
+<dialog id="player" aria-label="Demo video">
+  <button id="pclose" type="button" aria-label="Close the demo video"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4l12 12M16 4L4 16" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>
+  <div class="yt" id="yt"></div>
+</dialog>
 
 <div class="after">
   <div class="wrap geek">
@@ -795,11 +810,21 @@ footer a{color:var(--go)}
   if (window.ResizeObserver) new ResizeObserver(() => { if (!G.S) { layout(); kick(); } }).observe(cv);
   layout(); read(); draw();
 
-  // The video is not recorded yet. Until it is, Play steps through its captions.
-  const caps = ['Tick the big ones.', 'Move to YouTube. You choose who can watch.', 'Every copy is checked against the original.', 'Delete from Google Photos, after your yes.', 'Your iPhone gets the space back.'];
-  let ci = 0, timer = 0;
-  const step = () => { ci++; if (ci >= caps.length) { ci = 0; clearInterval(timer); timer = 0; $('play').hidden = false; } $('cap').textContent = caps[ci]; };
-  $('play').addEventListener('click', () => { if (timer) return; $('play').hidden = true; step(); timer = setInterval(step, 1900); });
+  // The demo video: https://youtu.be/cvtfukaEDQ4 (the owner's upload, 28 Nov 2026), with its captions on.
+  // Play opens a window over the page (a modal dialog) with YouTube's player from youtube-nocookie.com; closing it removes the player.
+  const YT_ID = 'cvtfukaEDQ4', player = $('player');
+  $('play').addEventListener('click', () => {
+    const f = document.createElement('iframe');
+    f.src = `https://www.youtube-nocookie.com/embed/${YT_ID}?autoplay=1&rel=0&cc_load_policy=1&cc_lang_pref=en&playsinline=1&iv_load_policy=3`;
+    f.title = 'Demo video'; f.allow = 'autoplay; encrypted-media; fullscreen; picture-in-picture'; f.allowFullscreen = true; f.referrerPolicy = 'strict-origin-when-cross-origin';
+    $('yt').replaceChildren(f); player.showModal(); f.focus();
+  });
+  $('pclose').addEventListener('click', () => player.close());
+  player.addEventListener('close', () => $('yt').replaceChildren());   // Esc, the close button or a click outside: the player goes
+  player.addEventListener('click', (e) => {   // a click on the dark area around it closes it
+    if (e.target !== player) return; const r = player.getBoundingClientRect();
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) player.close();
+  });
 
   // The zeros roll down to nothing when they come into view.
   const zs = [...document.querySelectorAll('.zeros b')];
