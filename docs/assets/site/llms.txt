@@ -14,7 +14,7 @@ Made by Shlomi Shemesh, an independent developer. Google Photos and YouTube are 
 - You choose who can watch each video: only you (private), anyone with the link (unlisted), or everyone.
 - Every copy is checked against the original: size, resolution, length and date.
 - Your phone gets the space back when Google Photos on your phone removes the deleted videos. The app shows the taps on an iPhone. Your phone may keep them in Recently Deleted for 30 days.
-- Videos in shared albums stay in Google Photos and are never deleted, so they free no space.
+- A video in a shared album is deleted only after your yes to a question that says it also leaves that album for everyone.
 - YouTube does not give the original file back. Keep another copy of anything you can’t replace.
 - YouTube allows about 100 uploads a day for the whole app, shared by all users.
 - Google shows an “unverified app” warning at sign-in until Google’s verification finishes.
