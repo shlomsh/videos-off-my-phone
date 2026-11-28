@@ -31,3 +31,15 @@ export function applyTicks(ticks, keys, on, room = Infinity) {
   }
   return next;
 }
+
+/** The rectangle between two points, whichever way the mouse went: { left, top, right, bottom }. */
+export const boxOf = (a, b) => ({ left: Math.min(a.x, b.x), top: Math.min(a.y, b.y), right: Math.max(a.x, b.x), bottom: Math.max(a.y, b.y) });
+
+/**
+ * The lasso (a drag across tiles): the keys of the tiles it touches that can be ticked, in screen order.
+ * `tiles` are [{ key, can, left, top, right, bottom }] in screen order, in the same coordinates as `box`.
+ */
+export function lassoKeys(box, tiles) {
+  const touches = (t) => t.left <= box.right && t.right >= box.left && t.top <= box.bottom && t.bottom >= box.top;
+  return tiles.filter((t) => t.can && touches(t)).map((t) => t.key);
+}

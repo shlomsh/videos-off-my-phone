@@ -13,7 +13,7 @@ import { allowPlayer, makePlayer, playInWindow, whyNotPlaying, makeClip, endClip
 import { rowState, placeOf, shownPlace, gridPicks, stepTwoWords, gate, canCopy, factsFor, differs, stopTally } from './ui/rows.js';
 import { VIS, visName, chosenVis, visibility } from './lib/gate.js';
 import { GROUP } from './ui/text.js';
-import { rangeKeys, pageKeys, applyTicks } from './ui/range.js';
+import { rangeKeys, pageKeys, applyTicks, boxOf, lassoKeys } from './ui/range.js';
 import { matchUploads, toFind, relink } from './lib/refind.js';
 import { originalLine } from './lib/meta.js';
 import { ytProgress, keepHighest, progressWords, agoWords, checkedWords, isSlow, SLOW_NOTE, tabTitle, lowestPct, askEvery } from './ui/working.js';
@@ -1419,12 +1419,10 @@ const canTick = (x) => !awayOf(x) && canCopy(x.st.s);
 /** The page in view as it is now, in screen order: looked up when clicked, as kept elements keep their first handler. */
 const gridPage = () => gridList().slice(page * perPage(), (page + 1) * perPage()).map((x) => ({ key: x.v.key, can: canTick(x), size: x.v.size ?? 0 }));
 const SHIFT_TIP = 'shiftUsed'; // set once Shift-click was used: the tip is not shown again
-/**
- * A click on a tick in the grid, by mouse or keyboard (Space). With Shift held (Shift-click, Shift+Space),
- * everything from the last tick clicked on this page takes that one's state. Without one, a single tick.
- */
+/** Shift-click, or a drag, was used once: the tip goes, and is remembered. */
+const usedGroup = () => { if (!shiftUsed) { shiftUsed = true; chrome.storage.local.set({ [SHIFT_TIP]: true }).catch(() => {}); } };
+/** A plain click on a tick in the grid, by mouse or keyboard (Space). With Cmd, Ctrl or Shift, modClick takes it first. */
 function tickClick(e, key) {
-  if (e.shiftKey && tickRange(key)) return;
   if (e.target.checked) sel.add(key); else sel.delete(key);
   pin = { key, page, sort };
   sentBar = groupBar = null;
@@ -1441,7 +1439,7 @@ function tickRange(key) {
   const size = (k) => list.find((x) => x.key === k).size;
   pin = { key, page, sort };
   groupTick(keys, on, GROUP.range(keys.length, on, size(keys[0]), size(keys.at(-1))), `tick-${key}`);
-  if (!shiftUsed) { shiftUsed = true; chrome.storage.local.set({ [SHIFT_TIP]: true }).catch(() => {}); }
+  usedGroup();
   return true;
 }
 /** "Tick all on this page", or "Untick all on this page" when every one that can be ticked is. */
@@ -1470,7 +1468,7 @@ function undoGroup() {
   const can = new Set(gridList().filter(canTick).map((x) => x.v.key));
   for (const k of g.keys) if (can.has(k)) { if (g.was.has(k)) sel.add(k); else sel.delete(k); }
   render();
-  focusOn(g.back);
+  if (g.back) focusOn(g.back);
 }
 /**
  * "Back to Choose" / "Put N back in Choose" (canvas v54): videos with no YouTube copy leave Delete and are
@@ -2127,16 +2125,15 @@ function delTile(x) {
     h('button', { type: 'button', class: 'pic', 'data-f': `watch-${v.key}`, 'aria-label': there ? `Look at both copies of ${name}, ${when}` : `Watch ${name}, ${when}`, onclick: () => (there ? pair(v.key) : watch(v.key)) }, thumbOf(v.key), v.duration > 0 ? h('span', { class: 'len' }, length(v.duration)) : null),
     h('span', { class: 'cap' }, h('b', null, gb(v.size)), there ? h('span', { class: 'line1 c-safe' }, mark('check', 16), 'On YouTube') : h('span', { class: 'line1 c-stop' }, mark('stop', 16), 'No YouTube copy'), there && inShared(v.key) ? h('span', { class: 'tsub wrap shd' }, mark('held', 14), SHARED_DEL.tile) : null)));
 }
-/** A click on a tick in the list. Up to PER in all; with Shift, from the last tick clicked on this page (v57, board E61). */
+/** A plain click on a tick in the list. Up to PER in all. With Cmd, Ctrl or Shift, modClick takes it first (v57, board E61). */
 function delClick(e, key) {
-  if (e.shiftKey && delRange(key)) return;
   if (!e.target.checked) picks.delete(key); else if (ticked().length < PER) picks.add(key); else e.target.checked = false;
   delPin = { key, page: delPage };
   sentBar = backBar = null;
   render();
 }
 /** The list's page in view as it is now, in screen order. Every one there can be ticked. */
-const delShown = () => delRows().slice(delPage * PER, (delPage + 1) * PER).map((x) => ({ key: x.v.key, can: true }));
+const delShown = () => delRows().slice(delPage * PER, (delPage + 1) * PER).map((x) => ({ key: x.v.key, can: true, size: x.v.size ?? 0 }));
 /** Shift-click in the list: false when there is no range, and it is a single click. */
 function delRange(key) {
   const from = delPin?.page === delPage ? delPin.key : null;
@@ -2144,7 +2141,7 @@ function delRange(key) {
   if (!keys) return false;
   delPin = { key, page: delPage };
   delGroup(keys, picks.has(from));
-  if (!shiftUsed) { shiftUsed = true; chrome.storage.local.set({ [SHIFT_TIP]: true }).catch(() => {}); }
+  usedGroup();
   return true;
 }
 /** "Tick all N" on the list's page, or "Untick all" when all of them are ticked. */
@@ -2160,6 +2157,104 @@ function delGroup(keys, on) {
   say(`${ticked().length} ticked. Up to ${PER} at a time.`);
   render();
 }
+
+// ---- ticking with the mouse, as in Google Photos and the Finder (after v57, the owner's wish): Cmd-click, Shift-click
+// anywhere on a tile, and a drag across tiles (the lasso). In Choose and in Delete (still at most PER there).
+/** The page of ticks in view, or null: step 1's grid or step 3's list. */
+function ticker() {
+  if (step === 1) return { grid: 'grid', list: gridPage(), ticks: sel, room: Infinity, pin: pin?.page === page && pin.sort === sort ? pin.key : null, setPin: (key) => { pin = { key, page, sort }; } };
+  if (step === 3) return { grid: 'dgrid', list: delShown(), ticks: picks, room: PER - ticked().length, pin: delPin?.page === delPage ? delPin.key : null, setPin: (key) => { delPin = { key, page: delPage }; } };
+  return null;
+}
+/** After ticks changed by hand: the bars go, as after any tick. */
+function ticksChanged() {
+  if (step === 1) { sentBar = groupBar = null; plus = null; } else { sentBar = backBar = null; say(`${ticked().length} ticked. Up to ${PER} at a time.`); }
+  render();
+}
+/**
+ * A click with Cmd (Ctrl elsewhere) or Shift anywhere on a tile: the picture and the caption too, never opening it.
+ * Cmd ticks or unticks that one. Shift ticks from the anchor (the last one clicked on this page); with no anchor, it
+ * ticks that one. Either way it is the anchor then. Shift+Space on a tick comes here too.
+ */
+function modClick(e) {
+  if (!(e.shiftKey || e.metaKey || e.ctrlKey) || e.altKey) return;
+  const m = ticker();
+  const li = m && e.target.closest?.(`#view ul[data-key="${m.grid}"] > li[data-key]`);
+  if (!li) return;
+  e.preventDefault(); // the box keeps its state until drawn again; nothing opens
+  e.stopPropagation();
+  const key = li.dataset.key;
+  if (!m.list.find((x) => x.key === key)?.can) return;
+  if (e.shiftKey && (step === 1 ? tickRange(key) : delRange(key))) return;
+  const on = e.shiftKey || !m.ticks.has(key);
+  if (!on) m.ticks.delete(key); else if (!m.ticks.has(key) && m.room > 0) m.ticks.add(key);
+  m.setPin(key);
+  ticksChanged();
+}
+let lasso = null; // while the mouse is down on a grid: { x, y (page), grid, base (the ticks before), room, keys (ticked by it), el (drawn) }
+let swallow = false; // the click that ends a drag opens nothing
+const DRAG = 6; // px before a press becomes a drag
+function lassoStart(e) {
+  if (e.pointerType !== 'mouse' || e.button !== 0 || lasso || dialog) return;
+  const m = ticker();
+  if (!m || !e.target.closest?.(`#view ul[data-key="${m.grid}"]`) || e.target.closest('button:not(.pic), select, a')) return;
+  lasso = { x: e.clientX + scrollX, y: e.clientY + scrollY, grid: m.grid, base: new Set(m.ticks), room: m.room, keys: [], el: null };
+}
+function lassoMove(e) {
+  const l = lasso;
+  if (!l || e.pointerType !== 'mouse') return;
+  const at = { x: e.clientX + scrollX, y: e.clientY + scrollY };
+  if (!l.el) {
+    if (Math.hypot(at.x - l.x, at.y - l.y) <= DRAG) return;
+    l.el = h('div', { class: 'lasso', 'aria-hidden': 'true' });
+    document.body.append(l.el);
+    getSelection()?.removeAllRanges();
+  }
+  e.preventDefault();
+  const box = boxOf(l, at);
+  Object.assign(l.el.style, { left: `${box.left}px`, top: `${box.top}px`, width: `${box.right - box.left}px`, height: `${box.bottom - box.top}px` });
+  const m = ticker();
+  const grid = document.querySelector(`#view ul[data-key="${l.grid}"]`);
+  if (!m || m.grid !== l.grid || !grid) return lassoEnd();
+  const can = new Map(m.list.map((x) => [x.key, x.can]));
+  const tiles = [...grid.querySelectorAll(':scope > li[data-key]')].map((li) => {
+    const r = li.getBoundingClientRect();
+    return { key: li.dataset.key, can: !!can.get(li.dataset.key), left: r.left + scrollX, top: r.top + scrollY, right: r.right + scrollX, bottom: r.bottom + scrollY };
+  });
+  const touched = lassoKeys(box, tiles);
+  const next = applyTicks(l.base, touched, true, l.room); // never unticks: what was ticked stays
+  for (const x of m.list) if (x.can) { if (next.has(x.key)) m.ticks.add(x.key); else m.ticks.delete(x.key); }
+  l.keys = touched.filter((k) => next.has(k));
+  if (step === 1) { sentBar = groupBar = null; plus = null; } else sentBar = backBar = null;
+  render();
+}
+/** Mouse up: after a drag, the bar with Undo in Choose ("N ticked, from X to Y."), and the click that follows opens nothing. */
+function lassoEnd() {
+  const l = lasso;
+  lasso = null;
+  if (!l?.el) return;
+  l.el.remove();
+  swallow = true;
+  setTimeout(() => { swallow = false; });
+  if (!l.keys.length) return;
+  usedGroup();
+  if (step !== 1 || l.keys.length < 2) return ticksChanged(); // one: as a single click, no bar
+  const list = gridPage();
+  const keys = list.filter((x) => l.keys.includes(x.key)).map((x) => x.key);
+  const size = (k) => list.find((x) => x.key === k)?.size ?? 0;
+  seq += 1;
+  groupBar = { keys, on: true, was: new Set(keys.filter((k) => l.base.has(k))), text: GROUP.range(keys.length, true, size(keys[0]), size(keys.at(-1))), back: null, seq };
+  render();
+}
+addEventListener('click', (e) => {
+  if (swallow) { swallow = false; e.preventDefault(); e.stopPropagation(); return; }
+  modClick(e);
+}, true);
+addEventListener('pointerdown', lassoStart, true);
+addEventListener('pointermove', lassoMove, true);
+addEventListener('pointerup', lassoEnd, true);
+addEventListener('pointercancel', lassoEnd, true);
+addEventListener('dragstart', (e) => { if (e.target.closest?.('#view ul.grid')) e.preventDefault(); }, true); // a picture is not dragged away
 const TRASH = 'https://photos.google.com/trash';
 /** Nothing else can be deleted until the user has looked and everything was read again. */
 function lockView(l) {

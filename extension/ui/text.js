@@ -91,7 +91,7 @@ export function videoLeft({ size, part, first, now = Date.now() }) {
  * the range, from the size of its first to its last, in screen order. `on` false: the range was unticked.
  */
 export const GROUP = {
-  tip: 'Tip: tick one, then Shift-click another to tick all between.',
+  tip: 'Tip: Shift-click to tick all between, or drag across them.',
   range: (n, on, first, last) => `${n} ${on ? 'ticked' : 'unticked'}, from ${gb(first)} to ${gb(last)}.`,
   page: (n, on) => `${n} ${on ? 'ticked' : 'unticked'} on this page.`,
   // The page buttons: `every` is true when every video on the page that can be ticked is ticked.
