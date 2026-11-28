@@ -87,6 +87,7 @@ container-type:inline-size;min-height:100vh;background:var(--bg);color:var(--ink
 .ge .ttl{display:flex;align-items:baseline;gap:6px 16px;flex-wrap:wrap}
 .ge .ttl h1{font-size:28px}
 .ge .ttl label.f{margin-left:auto}
+.ge .ttl .all{margin-left:auto;margin-block:-12px}.ge .ttl .all+label.f{margin-left:0}
 .ge .foot{display:flex;align-items:center;gap:20px;padding:12px 24px;min-height:80px;border-top:1px solid var(--line)}
 .ge .foot .btn{margin-left:auto;min-width:240px;min-height:54px;font-size:17px;flex:none}
 .ge .foot.mid{border-color:transparent}

@@ -50,6 +50,18 @@ export const STOPPED = {
   bar: (n) => `${n} put back in Choose.`,
 };
 /** Step 3, a video with no YouTube copy goes back to Choose (canvas v54). Never "Undo delete": nothing was deleted. */
+/**
+ * Choosing many at once (canvas v57, boards E58 to E61). The bar after a Shift-click counts the videos of
+ * the range, from the size of its first to its last, in screen order. `on` false: the range was unticked.
+ */
+export const GROUP = {
+  tip: 'Tip: tick one, then Shift-click another to tick all between.',
+  range: (n, on, first, last) => `${n} ${on ? 'ticked' : 'unticked'}, from ${gb(first)} to ${gb(last)}.`,
+  page: (n, on) => `${n} ${on ? 'ticked' : 'unticked'} on this page.`,
+  // The page buttons: `every` is true when every video on the page that can be ticked is ticked.
+  all: (every) => (every ? 'Untick all on this page' : 'Tick all on this page'),
+  del: (n, every) => (every ? 'Untick all' : `Tick all ${n}`),
+};
 export const BACK = {
   one: 'Back to Choose',
   many: (n) => `Put ${n} back in Choose`,
