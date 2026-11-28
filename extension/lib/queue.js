@@ -2,26 +2,49 @@ import { StopError } from './transfer.js';
 import { VIS, chosenVis } from './gate.js';
 
 /**
- * Uploads videos one after another. `d` supplies every outside effect, so the
- * rules can be tested without Google. Never uploads a key twice on its own.
+ * Uploads videos two at a time (v56): one lane takes the biggest waiting video, the other the smallest,
+ * and each takes the next from its own end when it is done. One lane when only one is left.
+ * `d` supplies every outside effect, so the rules can be tested without Google; `d.sizeOf(key)` gives
+ * the size the order goes by. Never uploads a key twice on its own.
+ * Failures are counted in the order they end, across both lanes; a video that arrives resets the count.
+ * A StopError, the third failure in a row, or the signal stops both lanes. What one was sending then
+ * stays 'sending', and goes on in its own session next time.
+ * `onStart(key, { inPlaceOf })`: a lane takes a video, in place of the one that did not arrive before it in that lane.
  */
-export async function runQueue(keys, d, { signal, onState = () => {} } = {}) {
+export async function runQueue(keys, d, { signal, onState = () => {}, onStart = () => {} } = {}) {
+  const size = (k) => d.sizeOf?.(k) ?? 0;
+  const order = [...new Set(keys)].sort((a, b) => size(b) - size(a)); // ties keep the order given
+  const halt = new AbortController(); // stops both lanes
+  const both = signal ? AbortSignal.any([signal, halt.signal]) : halt.signal;
   let failuresInRow = 0;
+  let stop = null;
   const done = [];
-  for (const key of keys) {
-    signal?.throwIfAborted();
-    try {
-      const result = await uploadOne(key, d, { signal, onState });
-      done.push({ key, result });
-      failuresInRow = 0;
-    } catch (e) {
-      if (signal?.aborted) throw e;
-      onState(key, `Failed: ${e.message ?? e}`);
-      done.push({ key, result: 'failed' });
-      if (e instanceof StopError) throw e;
-      if (++failuresInRow === 3) throw new StopError('Three videos in a row failed, so the queue stopped.');
+  const stopBoth = (e) => { if (!stop) { stop = e; halt.abort(e); } };
+  // Taken without a wait between the look and the take, so two lanes never get the same one.
+  const take = (end) => (both.aborted || !order.length ? undefined : end === 'big' ? order.shift() : order.pop());
+  const lane = async (end) => {
+    let after = null; // the one in this lane that did not arrive just before
+    for (let key = take(end); key !== undefined; key = take(end)) {
+      onStart(key, { inPlaceOf: after });
+      after = null;
+      try {
+        const result = await uploadOne(key, d, { signal: both, onState });
+        done.push({ key, result });
+        failuresInRow = 0;
+      } catch (e) {
+        if (both.aborted) return; // Stop, or the other lane stopped both: it waits to continue
+        onState(key, `Failed: ${e.message ?? e}`);
+        done.push({ key, result: 'failed' });
+        if (e instanceof StopError) { stopBoth(e); return; }
+        if (++failuresInRow === 3) { stopBoth(new StopError('Three videos in a row failed, so the queue stopped.')); return; }
+        after = key;
+      }
     }
-  }
+  };
+  // Both lanes have ended before this returns or throws: nothing is still being sent.
+  await Promise.all([lane('big'), lane('small')]);
+  if (stop) throw stop;
+  signal?.throwIfAborted();
   return done;
 }
 
@@ -32,12 +55,12 @@ async function uploadOne(key, d, { signal, onState }) {
 
   // Proves renewal works and gives every video a fresh hour. Also tied to one channel.
   onState(key, 'Preparing');
-  await d.getAuth(true);
+  await d.getAuth(true, signal);
 
   let from = null; // set when an earlier try goes on in its own session
   if (before?.state === 'sending') {
     if (before.channel !== d.channelId) throw new Error('An earlier upload was started on another channel.');
-    const p = await d.probe(before);
+    const p = await d.probe(before, signal);
     if (p.state === 'finished') {
       await d.setRecord(key, recovered(before, p.id, d.now()));
       onState(key, 'Already on YouTube (recovered)');
@@ -59,6 +82,7 @@ async function uploadOne(key, d, { signal, onState }) {
   if (!details.original) throw new Error('Not Original quality in Google Photos.');
   let sessionUri;
   if (from === null) {
+    signal?.throwIfAborted(); // stopped while it was being prepared: no session is started
     // Its title and description, as chosen at Move. None: the defaults. A try that goes on keeps its own.
     sessionUri = await d.startSession(details, privacy, d.metaOf?.(key) ?? null);
     await d.setRecord(key, { state: 'sending', sessionUri, size: details.size, fileName: details.fileName, channel: d.channelId, privacy, at: d.now() });

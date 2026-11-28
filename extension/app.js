@@ -8,7 +8,7 @@ import { CLIENT_ID, OPEN_SOURCE, PRIVACY_URL, STORE_BUILD } from './config.js';
 import { askRemove, askFinish } from './ui/account.js';
 import { askMove as askMoveDialog } from './ui/move.js';
 import { h, icon as mark, button, link, picture, broken, draw, ask, askDelete, askDeleteMany, askChoice, ring } from './ui/dom.js';
-import { gb, length, clock, day, count, sentLine, timeLeft, plainReason, plainError, isoLength, copiesStay, onlyCopies, PLAYER, READING, doneWords, initial, stoppedWords, STOPPED, BACK, START_INTRO, START_STEPS, stayWords, nextWords, sharedWords, STAYS } from './ui/text.js';
+import { gb, length, clock, day, count, sentLine, timeLeft, plainReason, plainError, isoLength, copiesStay, onlyCopies, PLAYER, READING, doneWords, initial, stoppedWords, STOPPED, BACK, START_INTRO, START_STEPS, stayWords, nextWords, sharedWords, STAYS, halfNote, movingSub, LANES, PLACED_MS, videoLeft } from './ui/text.js';
 import { allowPlayer, makePlayer, playInWindow, whyNotPlaying, makeClip, endClip } from './ui/player.js';
 import { rowState, placeOf, shownPlace, gridPicks, stepTwoWords, gate, canCopy, factsFor, differs, stopTally } from './ui/rows.js';
 import { VIS, visName, chosenVis, visibility } from './lib/gate.js';
@@ -64,7 +64,7 @@ let runKeys = []; // everything in the queue that runs, or ran last
 let run = null; // key -> { text, part } while a queue runs
 let progress = null;
 let lastRun = null;
-let stopBatch = null; // the videos moved together when Stop was pressed, while some wait: { keys, part (YouTube held part.bytes of part.key) }
+let stopBatch = null; // the videos moved together when Stop was pressed, while some wait: { keys, parts (YouTube held bytes of each half-sent key: [{ key, bytes }]) }
 const failed = new Map();
 // what YouTube said, in this visit only
 const statuses = new Map();
@@ -222,19 +222,31 @@ async function resumeSignIn() {
   }
 }
 // Renews silently. If Google will not, waits for the button instead of failing the video.
-const authFor = (signal) => async (force) => {
+// Two uploads at a time (v56) share one pause: while it waits, the other one waits for it too.
+// `sig` (else the work's own signal) ends the wait, so one upload can be stopped with the other.
+const authFor = (signal) => async (force, sig = signal) => {
+  if (want) await pausedUntil(want, sig);
   try { return await yt.getToken(CLIENT_ID, force); } catch (e) { log(`Sign-in was not renewed automatically (${e.message}).`); }
-  signal.throwIfAborted();
-  await new Promise((resolve, reject) => {
-    want = { resolve, problem: null };
-    signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+  sig.throwIfAborted();
+  if (!want) {
+    let resolve;
+    const signed = new Promise((r) => { resolve = r; });
+    want = { resolve, problem: null, signed };
     say('Paused. Please sign in again.');
     render();
-  });
-  want = null;
-  render();
+  }
+  const w = want;
+  await pausedUntil(w, sig);
+  if (want === w) { want = null; render(); }
   return yt.getToken(CLIENT_ID, false);
 };
+/** Waits until the sign-in that `w` waits for is done, or until `sig` stops it. */
+const pausedUntil = (w, sig) => new Promise((resolve, reject) => {
+  if (sig.aborted) { reject(sig.reason); return; }
+  const stop = () => reject(sig.reason);
+  sig.addEventListener('abort', stop, { once: true });
+  w.signed.then(() => { sig.removeEventListener('abort', stop); resolve(); });
+});
 function entered() {
   render();
   const key = params.get('key');
@@ -474,8 +486,10 @@ const ORDER = ['look', 'lost', 'moving', 'working', 'stays'];
 /** Step 2: what needs you first. A video that is still ticked after a stop waits here (shownPlace), and is faded in step 1. */
 function moveRows(all = everything()) {
   const at = (x) => (x.st.s === 'up' || x.st.s === 'pause' && run?.get(x.v.key)?.text !== 'waiting' ? -1 : runKeys.indexOf(x.v.key));
+  // While moving (v56, E55): the two being sent come first, then what waits, then the rest.
+  const order = run ? ['moving', ...ORDER.filter((p) => p !== 'moving')] : ORDER;
   return all.filter((x) => ORDER.includes(x.p))
-    .sort((a, b) => ORDER.indexOf(a.p) - ORDER.indexOf(b.p) || (a.p === 'moving' ? at(a) - at(b) : 0) || bySize(a, b));
+    .sort((a, b) => order.indexOf(a.p) - order.indexOf(b.p) || (a.p === 'moving' ? at(a) - at(b) : 0) || bySize(a, b));
 }
 const chosen = (all = everything()) => all.filter((x) => sel.has(x.v.key) && canCopy(x.st.s) && x.p !== 'lost' && !decisionOf(x));
 /** What the two buttons in step 1 take: only the ticks shown there. What waits to continue goes on from step 2. */
@@ -506,18 +520,22 @@ const startMove = (only = null) => work('copy', 'Uploading to YouTube', (signal)
   const total = list.reduce((n, v) => n + v.size, 0);
   const startedAt = Date.now();
   const lastText = new Map();
-  let before = 0; let sent = 0; let index = 0; let sending = 0; let current = null;
+  // Two at a time (v56): what each one being sent has sent so far, and which of these are on YouTube.
+  let before = 0; let sent = 0;
+  const sending = new Map(); // key -> bytes of it so far
+  const upHere = new Set();
   watching = pairing = null; closePlayer(); step = 2; scrollTo(0, 0); toMain();
   for (const v of list) { queued.add(v.key); sel.add(v.key); }
   runKeys = list.map((v) => v.key);
   run = new Map(list.map((v) => [v.key, { text: 'waiting' }]));
   for (const v of list) failed.delete(v.key);
   lastRun = null;
-  progress = { key: list[0].key, index: 0, count: list.length, bytes: 0, total, sent: 0, seconds: 0 };
+  progress = { count: list.length, bytes: 0, total, sent: 0, seconds: 0, up: 0, fails: 0 };
   render();
-  const show = (key, part) => {
-    const now = (part ?? 0) * byKey.get(key).size;
-    progress = { key, index, count: list.length, bytes: before + now, total, sent: sent + sending, seconds: (Date.now() - startedAt) / 1000 };
+  // One bar for the whole batch: both uploads added up.
+  const show = () => {
+    const now = [...sending.values()].reduce((t, n) => t + n, 0);
+    progress = { count: list.length, bytes: before + now, total, sent: sent + now, seconds: (Date.now() - startedAt) / 1000, up: upHere.size, fails: list.filter((v) => failed.has(v.key)).length };
     render();
   };
   let stop = null;
@@ -525,34 +543,46 @@ const startMove = (only = null) => work('copy', 'Uploading to YouTube', (signal)
     await runQueue(runKeys, {
       channelId: channel.id,
       now: () => new Date().toISOString(),
+      sizeOf: (key) => byKey.get(key)?.size ?? 0,
       getRecord,
-      setRecord: async (k, r) => { await setRecord(k, r); records.set(k, r); },
+      setRecord: async (k, r) => { await setRecord(k, r); records.set(k, r); if (r.state === 'uploaded') upHere.add(k); },
       getAuth,
       getDetails: (key) => photos.getDetails(tabId, key),
-      probe: async (r) => probeSession({ sessionUri: r.sessionUri, size: r.size, token: await getAuth(false), signal }),
+      probe: async (r, sig = signal) => probeSession({ sessionUri: r.sessionUri, size: r.size, token: await getAuth(false, sig), signal: sig }),
       privacyOf,
       metaOf: (key) => metaFor.get(key) ?? null,
       // Anything but one of the three is sent as Private.
       startSession: (d, privacy, meta) => yt.startSession(CLIENT_ID, yt.buildVideo({ ...d, privacy: VIS.includes(privacy) ? privacy : 'private', madeForKids: false, meta }), {
         size: d.size, type: /\.mov$/i.test(d.fileName) ? 'video/quicktime' : 'video/*',
       }),
-      stream: ({ details: d, key, sessionUri, from, onProgress }) => streamToSession({
-        size: d.size, from, signal, sessionUri, getAuth, onProgress, getUrl: () => photos.getDownloadUrl(tabId, key),
+      // The queue's signal: it stops this one when the other one stops both.
+      stream: ({ details: d, key, sessionUri, from, onProgress, signal: sig = signal }) => streamToSession({
+        size: d.size, from, signal: sig, sessionUri, getAuth: (force) => getAuth(force, sig), onProgress, getUrl: () => photos.getDownloadUrl(tabId, key),
       }),
     }, {
       signal,
+      // In place of one that did not arrive (E56): its tile says so for a few seconds.
+      onStart: (key, { inPlaceOf }) => {
+        if (!inPlaceOf) return;
+        run.set(key, { ...run.get(key), placed: Date.now() });
+        setTimeout(render, PLACED_MS + 100);
+      },
       onState: (key, text, part) => {
         const v = byKey.get(key);
-        if (current !== key) { current = key; index += 1; sending = 0; }
         const ended = !['Preparing', 'Uploading'].includes(text);
-        if (part !== undefined) sending = part * v.size;
+        if (part !== undefined) sending.set(key, part * v.size);
         if (ended) {
-          before += v.size; sent += sending; sending = 0;
+          before += v.size; sent += sending.get(key) ?? 0; sending.delete(key);
           if (text.startsWith('Failed: ')) failed.set(key, text.slice(8));
+          if (text === 'Already uploaded') upHere.add(key);
           run.delete(key);
-        } else run.set(key, { text, part });
+        } else {
+          // `first`: when its first part was confirmed, and how much it was then, for its own time left.
+          const was = run.get(key);
+          run.set(key, { ...was, text, part, first: was?.first ?? (part !== undefined ? { at: Date.now(), part } : undefined) });
+        }
         if (part === undefined && lastText.get(key) !== text) { log(`${v.fileName}: ${text}`); lastText.set(key, text); }
-        show(key, ended ? undefined : part);
+        show();
       },
     });
   } catch (e) {
@@ -571,8 +601,10 @@ const startMove = (only = null) => work('copy', 'Uploading to YouTube', (signal)
     };
     // What waits after Stop is counted with what it was moved with ("2 of 6"), also after a Continue that stops again.
     if ((lastRun.stopped || lastRun.halted) && list.some((v) => sel.has(v.key) && queued.has(v.key))) {
-      const half = current && records.get(current)?.state === 'sending' ? { key: current, bytes: sending } : stopBatch?.part ?? null;
-      stopBatch = { keys: [...new Set([...(stopBatch?.keys ?? []), ...list.map((v) => v.key)])], part: half };
+      // Every one still half sent (two at a time: up to two), with what YouTube held of it when it stopped.
+      const was = new Map((stopBatch?.parts ?? []).map((x) => [x.key, x.bytes]));
+      const halves = list.filter((v) => records.get(v.key)?.state === 'sending').map((v) => ({ key: v.key, bytes: sending.get(v.key) ?? was.get(v.key) ?? 0 }));
+      stopBatch = { keys: [...new Set([...(stopBatch?.keys ?? []), ...list.map((v) => v.key)])], parts: [...halves, ...(stopBatch?.parts ?? []).filter((x) => !byKey.has(x.key))] };
     }
     progress = null;
     log(`${up.length} of ${list.length} uploaded.`);
@@ -1637,7 +1669,8 @@ const whyStay = (rows) => {
 function caption(x) {
   const { st, p, v } = x;
   const out = (kind, text, tone, part, more = {}) => ({ kind, text, tone, part, ...more });
-  const part = run?.get(v.key)?.part;
+  const live = run?.get(v.key);
+  const part = live?.part;
   const n = Math.floor((part ?? 0) * 100);
   if (finding?.keys.includes(v.key)) {
     if (finding.found.has(v.key)) return out('check', 'Found', 'c-safe');
@@ -1646,8 +1679,19 @@ function caption(x) {
   }
   if (lostOnYT(x)) return out('ask', 'Not found on YouTube', 'c-wait');
   if (p === 'look') return out('ask', 'Please look', 'c-wait');
-  if (p === 'lost') return out('fail', 'It did not arrive', 'c-stop');
-  if (p === 'moving') return part === undefined ? out('up', 'Waiting', 'mute') : st.s === 'pause' ? out('up', `Paused at ${n}%`, 'c-wait', n) : out('up', `Uploading ${n}%`, 'c-go', n);
+  // Two at a time (v56, E56): while the others are still being moved, they carry on.
+  if (p === 'lost') return out('fail', 'It did not arrive', 'c-stop', undefined, run && failed.has(v.key) && runKeys.includes(v.key) ? { sub: LANES.others, wrap: true } : {});
+  if (p === 'moving') {
+    // Being sent now (E55), at most two: each with its own bar and its own time left.
+    if (live && live.text !== 'waiting') {
+      if (st.s === 'pause') return out('up', `Paused at ${n}%`, 'c-wait', n);
+      const sub = live.placed && Date.now() - live.placed < PLACED_MS ? LANES.placed : videoLeft({ size: v.size, part, first: live.first });
+      return out('up', `Uploading ${n}%`, 'c-go', n, sub ? { sub } : {});
+    }
+    // After Stop (E57): what YouTube holds part of goes on in its own session.
+    if (!live && st.s === 'cut') return out('up', STOPPED.tile, 'mute', undefined, { sub: STOPPED.tileSub, wrap: true });
+    return out('up', 'Waiting', 'mute');
+  }
   if (st.s === 'again') return out('info', 'Moved before', 'mute');
   if (p === 'stays') {
     // v55, v55a: the same words as the Choose grid (v52), with the reason under them.
@@ -1766,9 +1810,10 @@ function moveBody(all) {
   let v;
   if (run) {
     const p = pct();
-    const of_ = `Video ${Math.max(1, progress.index)} of ${progress.count}`;
-    v = want ? { head: want.problem ? `Still paused. ${want.problem.title}` : 'Paused. Please sign in again.', sub: 'Nothing is lost.', n: p, isHeld: true, small: of_, foot: foot(note(`Use the same channel: ${channel.title}.`), 'resume', 'Sign in to YouTube', resumeSignIn) }
-      : { head: `Moving ${count(progress.count)} to YouTube`, sub: `${of_}. ${timeLeft(progress)}`, n: p, small: sentLine(progress), foot: foot(note('Keep this tab and the Google Photos tab open.'), 'stop', 'Stop', () => busy?.abort(), { sec: true }) };
+    // Two at a time (v56, E55, E56): no "Video 3 of 6" any more; one bar for the whole batch.
+    const sub = movingSub({ left: run.size, up: progress.up ?? 0, total: progress.count, fails: progress.fails ?? 0, time: timeLeft(progress) });
+    v = want ? { head: want.problem ? `Still paused. ${want.problem.title}` : 'Paused. Please sign in again.', sub: 'Nothing is lost.', n: p, isHeld: true, small: sentLine(progress), foot: foot(note(`Use the same channel: ${channel.title}.`), 'resume', 'Sign in to YouTube', resumeSignIn) }
+      : { head: `Moving ${count(progress.count)} to YouTube`, sub, n: p, small: sentLine(progress), foot: foot(note('Keep this tab and the Google Photos tab open.'), 'stop', 'Stop', () => busy?.abort(), { sec: true }) };
   } else if (wait.length) { // also after a later Move of other videos: what waits is never left without Continue
     const r = lastRun ?? {};
     const why = (r.halted && notice) || null;
@@ -1776,11 +1821,11 @@ function moveBody(all) {
     const t = stopTally(stopBatch?.keys ?? wait.map((x) => x.v.key), (k) => {
       const rec = records.get(k);
       return { size: videos.get(k)?.size ?? rec?.size, up: rec?.state === 'uploaded', half: rec?.state === 'sending' };
-    }, stopBatch?.part);
+    }, stopBatch?.parts);
     const w = stoppedWords({ waiting: wait.length, up: t.up, total: t.total });
     const off = busy && busy.kind !== 'list' ? 'Wait a moment.' : '';
     // A quiet way out, with no question: Undo is on the bar after it.
-    const left = [note(wait.some((x) => x.st.s === 'cut') ? STOPPED.note : ''), button('putback', 'txt', STOPPED.back, putBack, { disabled: !!off })];
+    const left = [note(halfNote(wait.filter((x) => x.st.s === 'cut').length)), button('putback', 'txt', STOPPED.back, putBack, { disabled: !!off })];
     const cont = why?.action === 'photos' && photosOpen === false ? foot(left, 'photos3', 'Open Google Photos', openPhotos)
       : foot(left, 'continue', `Continue with ${wait.length}`, () => startMove(waiting(everything()).map((x) => x.v.key)), { off: why?.kind === 'clock' ? 'Try again tomorrow.' : off });
     v = { head: why ? why.title : w.head, sub: why ? why.text : w.sub, n: t.pct, isHeld: true, small: w.small, foot: cont };

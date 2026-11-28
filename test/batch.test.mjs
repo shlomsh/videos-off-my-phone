@@ -79,12 +79,13 @@ function queueWorld({ records = {}, failOn = {}, probe = { state: 'incomplete' }
   return w;
 }
 
-test('queue uploads in order, renews sign-in each time, records each', async () => {
+// Two at a time since v56: both start together, so only each video's own order is fixed.
+test('queue uploads them all, renews sign-in for each, records each', async () => {
   const w = queueWorld();
   await runQueue(['a', 'b'], w.d);
   assert.deepEqual(w.streams, ['a', 'b']);
   assert.equal(w.auth, 2);
-  assert.deepEqual(w.history, [['a', 'sending'], ['a', 'uploaded'], ['b', 'sending'], ['b', 'uploaded']]);
+  for (const k of ['a', 'b']) assert.deepEqual(w.history.filter(([x]) => x === k), [[k, 'sending'], [k, 'uploaded']]);
   assert.equal(w.store.get('a').sessionUri, undefined);
 });
 
@@ -165,13 +166,14 @@ test('one bad video is skipped; quota or sign-in problems stop everything', asyn
   await runQueue(['a', 'b'], w.d);
   assert.deepEqual(w.streams, ['a', 'b']);
   assert.equal(w.store.get('a').state, 'sending'); // asked about next time
+  // Two at a time (v56): the other lane had started c already; b, in the middle, never starts.
   w = queueWorld({ failOn: { a: new StopError('quota') } });
-  await assert.rejects(runQueue(['a', 'b'], w.d), /quota/);
-  assert.deepEqual(w.streams, ['a']);
+  await assert.rejects(runQueue(['a', 'b', 'c'], w.d), /quota/);
+  assert.deepEqual(w.streams, ['a', 'c']);
   const f = new FatalError('x');
-  w = queueWorld({ failOn: { a: f, b: f, c: f, d: f } });
-  await assert.rejects(runQueue(['a', 'b', 'c', 'd'], w.d), /Three videos/);
-  assert.deepEqual(w.streams, ['a', 'b', 'c']);
+  w = queueWorld({ failOn: { a: f, b: f, c: f, d: f, e: f } });
+  await assert.rejects(runQueue(['a', 'b', 'c', 'd', 'e'], w.d), /Three videos/);
+  assert.ok(w.streams.length >= 3 && !w.streams.includes('c'), `stopped after the third: ${w.streams}`);
   w = queueWorld({ original: false });
   await runQueue(['a'], w.d);
   assert.deepEqual(w.sessions, []);
@@ -182,8 +184,9 @@ test('queue stops when asked', async () => {
   const w = queueWorld();
   const stream = w.d.stream;
   w.d.stream = async (x) => { ac.abort(); return stream(x); };
-  await assert.rejects(runQueue(['a', 'b'], w.d, { signal: ac.signal }));
-  assert.deepEqual(w.streams, ['a']);
+  // Two at a time (v56): a and c were started together; b, in the middle, never starts.
+  await assert.rejects(runQueue(['a', 'b', 'c'], w.d, { signal: ac.signal }));
+  assert.ok(!w.streams.includes('b') && w.streams.includes('a'), `${w.streams}`);
 });
 
 test('interrupted session answers', async () => {

@@ -165,3 +165,32 @@ test('remove access asks Google with a fresh token, and says when it did not wor
     await assert.rejects(yt.revoke('client'), /Not signed in/);
   } finally { globalThis.fetch = before; }
 });
+
+// v56: two uploads at a time both ask for a fresh hour when each video starts.
+test('two renewals asked for at once are one: one silent sign-in, one token', async () => {
+  reset();
+  const yt = await fresh();
+  await yt.signIn('client');
+  const real = chrome.identity.launchWebAuthFlow;
+  let release;
+  chrome.identity.launchWebAuthFlow = async (o) => { await new Promise((r) => { release = r; }); return real(o); };
+  try {
+    const n = g.flows.length;
+    const both = Promise.all([yt.getToken('client', true), yt.getToken('client', true)]);
+    await new Promise((r) => setTimeout(r, 5));
+    release();
+    assert.deepEqual(await both, ['tok', 'tok']);
+    assert.equal(g.flows.length, n + 1, 'Google was asked once');
+    assert.ok(!g.flows[n].interactive, 'no window');
+    // Once it is over, the next forced renewal asks again.
+    chrome.identity.launchWebAuthFlow = real;
+    await yt.getToken('client', true);
+    assert.equal(g.flows.length, n + 2);
+    // A failed renewal fails for both, and the next one is tried anew.
+    g.consented = false;
+    await assert.rejects(Promise.all([yt.getToken('client', true), yt.getToken('client', true)]), /did not approve/);
+    assert.equal(g.flows.length, n + 3);
+    g.consented = true;
+    assert.equal(await yt.getToken('client', true), 'tok');
+  } finally { chrome.identity.launchWebAuthFlow = real; }
+});

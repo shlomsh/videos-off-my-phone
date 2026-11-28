@@ -1,4 +1,5 @@
 import { VIS, visName } from '../lib/gate.js';
+import { leftWords } from './working.js';
 
 export const gb = (n) => (n >= 999.5e6 ? `${(n / 1e9).toFixed(2)} GB` : n >= 1e6 || !n ? `${Math.round(n / 1e6)} MB` : 'under 1 MB');
 export const length = (ms) => `${Math.floor(Math.round(ms / 1000) / 60)}:${String(Math.round(ms / 1000) % 60).padStart(2, '0')}`;
@@ -48,7 +49,42 @@ export const STOPPED = {
   waits: 'It waits until you continue.',
   back: 'Put them back in Choose',
   bar: (n) => `${n} put back in Choose.`,
+  // Two at a time (v56, board E57): more than one half sent, and the tile of each.
+  many: (n) => `The ${n} half-sent ones carry on where they stopped.`,
+  tile: 'Half sent',
+  tileSub: 'Carries on where it stopped',
 };
+/** The stopped page's footer note for `n` half-sent ones: v53's words for one (v56). */
+export const halfNote = (n) => (n > 1 ? STOPPED.many(n) : n === 1 ? STOPPED.note : '');
+/**
+ * Step 2 while moving, two at a time (canvas v59, boards E55, E56): `left` are not done yet (sent now, or
+ * waiting), `up` of `total` are on YouTube, `fails` did not arrive, `time` is the time left ("About 3 minutes left.").
+ * "2 at a time." only while two or more are left.
+ */
+export function movingSub({ left, up, total, fails = 0, time = '' }) {
+  return [
+    left >= 2 ? '2 at a time.' : '',
+    `${up} of ${total} ${up === 1 ? 'is' : 'are'} on YouTube.`,
+    fails > 0 ? `${fails} did not arrive.` : '',
+    time,
+  ].filter(Boolean).join(' ');
+}
+/** The tile words of two at a time (E56): one that did not arrive while the others go on, and the one sent in its place. */
+export const LANES = { others: 'The others carry on', placed: 'Started in its place' };
+/** How long a tile says "Started in its place", then its own time left. */
+export const PLACED_MS = 5000;
+/**
+ * One video's own time left on its tile (E55), from its own speed since `first` ({ at, part }) to now
+ * (`part` of `size`, at `now`): "About 4 min left", "Less than a minute left", or nothing while not known.
+ */
+export function videoLeft({ size, part, first, now = Date.now() }) {
+  if (!first || !(size > 0) || !(part < 1)) return '';
+  const s = (now - first.at) / 1000;
+  const speed = ((part - first.part) * size) / s;
+  if (!(s > 2) || !(speed > 0)) return '';
+  const t = leftWords(((1 - part) * size / speed) * 1000);
+  return t && t[0].toUpperCase() + t.slice(1);
+}
 /** Step 3, a video with no YouTube copy goes back to Choose (canvas v54). Never "Undo delete": nothing was deleted. */
 export const BACK = {
   one: 'Back to Choose',

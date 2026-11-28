@@ -94,15 +94,25 @@ export async function restore(clientId, onProblem = () => {}) {
   }
 }
 
+let renewing = null; // the renewal under way: callers at the same moment share it (two uploads at a time, v56)
+async function renew(clientId) {
+  const mine = turn;
+  const t = await authorize(clientId, false, boundChannel);
+  if (mine !== turn) return null; // a newer sign-in counts instead
+  await keep(t);
+  return t.value;
+}
 export async function getToken(clientId, force = false) {
   if (!force && fresh(token) && token.clientId === clientId) return token.value;
   // Signed out: only a new sign-in by the user may pick a channel.
   if (!boundChannel) throw new FatalError('Not signed in.');
-  const mine = turn;
-  const t = await authorize(clientId, false, boundChannel);
-  if (mine !== turn) return getToken(clientId);
-  await keep(t);
-  return t.value;
+  // Never two renewals at once: a second caller waits for the one under way, and gets its token.
+  if (!renewing) {
+    const p = renew(clientId).finally(() => { if (renewing === p) renewing = null; });
+    renewing = p;
+  }
+  const value = await renewing;
+  return value ?? getToken(clientId);
 }
 
 /** Forgets the sign-in and the channel in this browser. Changes nothing at Google. */
