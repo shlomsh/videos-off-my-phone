@@ -12,6 +12,8 @@ import { gb, length, clock, day, count, sentLine, timeLeft, plainReason, plainEr
 import { allowPlayer, makePlayer, playInWindow, whyNotPlaying, makeClip, endClip } from './ui/player.js';
 import { rowState, placeOf, shownPlace, gridPicks, stepTwoWords, gate, canCopy, factsFor, differs, stopTally } from './ui/rows.js';
 import { VIS, visName, chosenVis, visibility } from './lib/gate.js';
+import { GROUP } from './ui/text.js';
+import { rangeKeys, pageKeys, applyTicks } from './ui/range.js';
 import { matchUploads, toFind, relink } from './lib/refind.js';
 import { originalLine } from './lib/meta.js';
 import { ytProgress, keepHighest, progressWords, agoWords, checkedWords, isSlow, SLOW_NOTE, tabTitle, lowestPct, askEvery } from './ui/working.js';
@@ -49,6 +51,10 @@ let putBar = null; // the dark bar after "Put them back in Choose" in step 2: { 
 let plus = null; // the "+N" on the Delete pill, until the next press or Undo: { n, seq }
 let backBar = null; // the dark bar in step 3 after "Back to Choose" (canvas v54): { keys, seq }
 let seq = 0;
+let groupBar = null; // the dark bar after a Shift-click or "Tick all on this page" in the grid (v57, canvas version 60): { keys, on, was (the keys ticked before), text, back, seq }
+let pin = null; // the last tick clicked in the grid, where a Shift-click starts: { key, page, sort }
+let delPin = null; // the same in the step 3 list: { key, page }
+let shiftUsed = true; // Shift-click was used once: the tip is not shown any more (read at the start)
 let cameFrom = null; // where the grid was: { page, y }
 let page = 0;
 let sort = 'big';
@@ -165,7 +171,7 @@ function go(n) {
   if (n === 1 && lastRun && !run && !(lastRun.stopped || lastRun.halted)) lastRun = null;
   if (n !== step) { closePlayer(); if (!busy) notice = null; listNote = ''; }
   if (n === 3 && step !== 3) { trashed = null; plus = null; }
-  dropStamp(); sentBar = null; putBar = null; backBar = null;
+  dropStamp(); sentBar = null; putBar = null; backBar = null; groupBar = null;
   if (n !== 1) { askFailed = false; for (const [k, d] of details) if (!d) details.delete(k); } // what had no answer is asked again
   if (n !== 1 && !asking && Date.now() - askedAt > 60_000 && moved().some((x) => x.v.record.channel === channel?.id)) setTimeout(() => { if (!busy) askYouTube(); });
   watching = pairing = null;
@@ -1375,6 +1381,7 @@ function sendPicked() {
   for (const k of keys) decide(k, 'bare');
   seq += 1;
   sentBar = { keys, size: sum(list), seq };
+  groupBar = null;
   plus = { n: keys.length, seq };
   log(`${count(keys.length)} sent to Delete with no YouTube copy.`);
   render();
@@ -1397,6 +1404,65 @@ function goDelete() {
   const b = sentBar;
   go(3);
   if (b) { sentBar = b; render(); focusOn('undosend'); }
+}
+// ---- choosing many at once (v57, canvas version 60): Shift-click, Shift+Space and "Tick all on this page"
+/** A video in the grid that can be ticked: not faded, and it can be moved. */
+const canTick = (x) => !awayOf(x) && canCopy(x.st.s);
+/** The page in view as it is now, in screen order: looked up when clicked, as kept elements keep their first handler. */
+const gridPage = () => gridList().slice(page * perPage(), (page + 1) * perPage()).map((x) => ({ key: x.v.key, can: canTick(x), size: x.v.size ?? 0 }));
+const SHIFT_TIP = 'shiftUsed'; // set once Shift-click was used: the tip is not shown again
+/**
+ * A click on a tick in the grid, by mouse or keyboard (Space). With Shift held (Shift-click, Shift+Space),
+ * everything from the last tick clicked on this page takes that one's state. Without one, a single tick.
+ */
+function tickClick(e, key) {
+  if (e.shiftKey && tickRange(key)) return;
+  if (e.target.checked) sel.add(key); else sel.delete(key);
+  pin = { key, page, sort };
+  sentBar = groupBar = null;
+  plus = null;
+  render();
+}
+/** Shift-click: false when there is no range, and it is a single click. */
+function tickRange(key) {
+  const list = gridPage();
+  const from = pin?.page === page && pin.sort === sort ? pin.key : null;
+  const keys = rangeKeys(list, from, key);
+  if (!keys) return false;
+  const on = sel.has(from); // the first one's state, the clicked one included
+  const size = (k) => list.find((x) => x.key === k).size;
+  pin = { key, page, sort };
+  groupTick(keys, on, GROUP.range(keys.length, on, size(keys[0]), size(keys.at(-1))), `tick-${key}`);
+  if (!shiftUsed) { shiftUsed = true; chrome.storage.local.set({ [SHIFT_TIP]: true }).catch(() => {}); }
+  return true;
+}
+/** "Tick all on this page", or "Untick all on this page" when every one that can be ticked is. */
+function tickPage() {
+  const keys = pageKeys(gridPage());
+  if (!keys.length) return;
+  const on = !keys.every((k) => sel.has(k));
+  groupTick(keys, on, GROUP.page(keys.length, on), 'tickpage');
+}
+/** Ticks or unticks these, with the dark bar and its Undo. The keyboard stays where it was. */
+function groupTick(keys, on, text, back) {
+  const was = new Set(keys.filter((k) => sel.has(k)));
+  const next = applyTicks(sel, keys, on);
+  for (const k of keys) if (next.has(k)) sel.add(k); else sel.delete(k);
+  seq += 1;
+  groupBar = { keys, on, was, text, back, seq };
+  sentBar = null;
+  plus = null;
+  render();
+}
+/** Undo on that bar: the ticks as they were, for the ones that can still be ticked. */
+function undoGroup() {
+  const g = groupBar;
+  groupBar = null;
+  if (!g) return;
+  const can = new Set(gridList().filter(canTick).map((x) => x.v.key));
+  for (const k of g.keys) if (can.has(k)) { if (g.was.has(k)) sel.add(k); else sel.delete(k); }
+  render();
+  focusOn(g.back);
 }
 /**
  * "Back to Choose" / "Put N back in Choose" (canvas v54): videos with no YouTube copy leave Delete and are
@@ -1456,21 +1522,26 @@ function chooseView(all) {
   const twin = single?.twin && x && !sel.has(x.v.key) ? 'A video with the same name and size was already moved, so the first one is not ticked.' : '';
   const hints = [twin, away ? `${away} of them ${away === 1 ? 'is' : 'are'} on another page.` : '', ticked.length > 90 ? 'YouTube takes about 100 a day, so this may stop partway.' : ''].filter(Boolean).join(' ');
   const where = reading ? `${count(list.length)} so far. You can start ticking.` : `Page ${page + 1} of ${pages}${more ? '+' : ''}, ${more ? `newest ${items.toLocaleString()} items` : 'whole library'}`;
-  const turn = (f, label, sign, off, fn) => h('button', { type: 'button', class: 'ib', 'data-f': f, 'aria-label': label, disabled: off, onclick: () => { sentBar = null; fn(); } }, mark(sign, 20));
+  const turn = (f, label, sign, off, fn) => h('button', { type: 'button', class: 'ib', 'data-f': f, 'aria-label': label, disabled: off, onclick: () => { sentBar = groupBar = null; fn(); } }, mark(sign, 20));
   const noPhotos = photosOpen === false;
   const offMove = run ? 'Wait until uploading has finished.' : ticked.length ? (busy && !reading ? 'Wait a moment.' : '') : 'Tick at least one video first.';
   const offSend = bare.length ? '' : 'Tick at least one video first.';
   // One reason beside the buttons; a grey button always points at it, so it is there whenever one is grey.
   const why = !ticked.length ? 'Tick at least one video first.' : noPhotos ? 'No Google Photos tab is open.' : offMove || offSend;
   const b = sentBar;
+  if (groupBar && groupBar.keys.some((k) => sel.has(k) !== groupBar.on)) groupBar = null; // the ticks changed since
+  const g = groupBar;
+  const can = shown.filter(canTick).map((y) => y.v.key);
+  const tip = !shiftUsed && ticked.length <= 1 ? GROUP.tip : '';
   return [
-    main('copy', '', title(reading ? 'Reading your videos…' : 'Which videos should leave?', '', h('label', { class: 'f' }, 'Show ', h('select', { 'data-f': 'sort', onchange: (e) => { sort = e.target.value; page = 0; sentBar = null; render(); } }, h('option', { value: 'big', selected: sort === 'big' }, 'Largest first'), h('option', { value: 'new', selected: sort === 'new' }, 'Newest first')))),
+    main('copy', '', title(reading ? 'Reading your videos…' : 'Which videos should leave?', tip, [can.length > 1 ? button('tickpage', 'txt all', GROUP.all(can.every((k) => sel.has(k))), tickPage) : null, h('label', { class: 'f' }, 'Show ', h('select', { 'data-f': 'sort', onchange: (e) => { sort = e.target.value; page = 0; sentBar = groupBar = null; render(); } }, h('option', { value: 'big', selected: sort === 'big' }, 'Largest first'), h('option', { value: 'new', selected: sort === 'new' }, 'Newest first')))]),
       h('ul', { class: 'grid', 'data-key': 'grid', 'data-deep': true }, shown.map((y) => (awayOf(y) ? awayTile(y) : tile(y))), reading && shown.length < per ? Array.from({ length: Math.min(per - shown.length, 6) }, () => h('li', { 'aria-hidden': 'true' }, h('div', { class: 'skel' }))) : null)),
     // Keyed, so the bar is not drawn anew (and its region stays the same) while the page redraws.
     h('footer', { class: 'foot two', 'data-key': 'cfoot', 'data-deep': true },
       h('div', { class: 'snackbox', role: 'status', 'data-key': 'snackbox', 'data-deep': true }, b ? h('div', { class: 'snack', 'data-key': `snack-${b.seq}`, 'data-deep': true }, mark('check', 20),
         h('span', null, `${b.keys.length} sent to Delete with no YouTube copy, ${gb(b.size)}. Nothing is deleted yet.`),
-        button('undosend', 'txt', 'Undo', undoSend), step === 1 ? button('godelete', 'txt', 'Go to Delete', goDelete) : null) : null),
+        button('undosend', 'txt', 'Undo', undoSend), step === 1 ? button('godelete', 'txt', 'Go to Delete', goDelete) : null)
+        : g ? h('div', { class: 'snack', 'data-f': 'groupbar', 'data-key': `snack-g${g.seq}`, 'data-deep': true }, mark('check', 20), h('span', null, g.text), button('undogroup', 'txt', 'Undo', undoGroup)) : null),
       h('span', { class: 'pg' }, turn('prev', 'Previous page', 'left', page === 0, () => { page = Math.max(0, page - 1); render(); }), h('span', null, where),
         turn('next', last ? 'Read more videos' : 'Next page', 'right', last && (!more || reading || !!run), () => { if (page + 1 < Math.ceil(gridList().length / perPage())) { page += 1; render(); } else goTo(page + 1, 1); })), note(hints),
       why ? h('span', { class: 'why', id: 'why' }, why) : null,
@@ -1487,7 +1558,7 @@ function tile(x) {
   const id = `t-${v.key}`;
   const name = v.fileName ?? 'the video';
   return h('li', { 'data-key': v.key, 'data-deep': true }, h('div', { class: `vid${on ? ' on' : ''}${can ? '' : ' off'}`, title: can ? null : st.meta },
-    can ? h('input', { id, class: 'cb', type: 'checkbox', checked: on, 'data-f': `tick-${v.key}`, 'aria-label': `Tick ${name}, ${when}, ${gb(v.size)}`, onchange: (e) => { if (e.target.checked) sel.add(v.key); else sel.delete(v.key); sentBar = null; plus = null; render(); } }) : null,
+    can ? h('input', { id, class: 'cb', type: 'checkbox', checked: on, 'data-f': `tick-${v.key}`, 'aria-label': `Tick ${name}, ${when}, ${gb(v.size)}`, onclick: (e) => tickClick(e, v.key) }) : null,
     h('button', { type: 'button', class: 'pic', 'data-f': `watch-${v.key}`, 'aria-label': `Watch ${name}, ${when}`, onclick: () => watch(v.key) }, thumbOf(v.key), v.duration > 0 ? h('span', { class: 'len' }, length(v.duration)) : null),
     h('label', { class: 'cap', for: can ? id : null }, can ? [h('b', null, gb(v.size)), ` ${when}`] : h('b', { class: 'bad' }, 'Cannot be moved'))));
 }
@@ -1506,7 +1577,7 @@ function watch(key) {
   if (key && !watching) cameFrom = { page, y: scrollY };
   watching = key;
   said = null;
-  if (key) sentBar = backBar = null;
+  if (key) sentBar = backBar = groupBar = null;
   if (key) playClip(key, false); else render();
   toMain();
   // Near the end of what was read: read on, so the arrows do not run out.
@@ -2028,7 +2099,7 @@ function deleteBody(all) {
   const off = !ticks.length ? 'Tick the ones to delete.' : delSeen < pages - 1 ? 'Look at every page first.' : otherwork();
   const bareTicks = ticks.filter((y) => y.p === 'choose'); // only these can go back; ones on YouTube stay
   return [
-    main('del', '', title(`${count(rows.length)} ${rows.length === 1 ? 'is' : 'are'} ready to delete.`),
+    main('del', '', title(`${count(rows.length)} ${rows.length === 1 ? 'is' : 'are'} ready to delete.`, '', shown.length > 1 ? button('deltickall', 'txt all', GROUP.del(shown.length, shown.every((y) => picks.has(y.v.key))), delTickAll) : null),
     h('ul', { class: 'grid three3', 'data-key': 'dgrid', 'data-deep': true }, shown.map(delTile))),
     h('footer', { class: `foot${bareTicks.length ? ' two' : ''}` }, pages > 1 ? h('span', { class: 'pg' }, turn('dprev', 'Previous page', 'left', -1, delPage === 0), h('span', null, `Page ${delPage + 1} of ${pages}`), turn('dnext', 'Next page', 'right', 1, delPage >= pages - 1)) : null,
       note(listNote || `${ticks.length} ticked. Up to ${PER} at a time.`), off ? h('span', { class: 'why', id: 'why' }, off) : null,
@@ -2043,9 +2114,42 @@ function delTile(x) {
   const name = v.fileName ?? 'the video';
   const when = Number.isFinite(v.timestamp) ? day(v.timestamp) : '';
   return h('li', { 'data-key': v.key, 'data-deep': true }, h('div', { class: 'vid' },
-    h('input', { class: 'cb', type: 'checkbox', checked: on, 'data-f': `del-${v.key}`, 'aria-label': `Delete ${name}, ${when}, ${gb(v.size)}, ${there ? 'on YouTube' : 'no YouTube copy'}`, onchange: (e) => { if (!e.target.checked) picks.delete(v.key); else if (ticked().length < PER) picks.add(v.key); else e.target.checked = false; sentBar = backBar = null; render(); } }),
+    h('input', { class: 'cb', type: 'checkbox', checked: on, 'data-f': `del-${v.key}`, 'aria-label': `Delete ${name}, ${when}, ${gb(v.size)}, ${there ? 'on YouTube' : 'no YouTube copy'}`, onclick: (e) => delClick(e, v.key) }),
     h('button', { type: 'button', class: 'pic', 'data-f': `watch-${v.key}`, 'aria-label': there ? `Look at both copies of ${name}, ${when}` : `Watch ${name}, ${when}`, onclick: () => (there ? pair(v.key) : watch(v.key)) }, thumbOf(v.key), v.duration > 0 ? h('span', { class: 'len' }, length(v.duration)) : null),
     h('span', { class: 'cap' }, h('b', null, gb(v.size)), there ? h('span', { class: 'line1 c-safe' }, mark('check', 16), 'On YouTube') : h('span', { class: 'line1 c-stop' }, mark('stop', 16), 'No YouTube copy'))));
+}
+/** A click on a tick in the list. Up to PER in all; with Shift, from the last tick clicked on this page (v57, board E61). */
+function delClick(e, key) {
+  if (e.shiftKey && delRange(key)) return;
+  if (!e.target.checked) picks.delete(key); else if (ticked().length < PER) picks.add(key); else e.target.checked = false;
+  delPin = { key, page: delPage };
+  sentBar = backBar = null;
+  render();
+}
+/** The list's page in view as it is now, in screen order. Every one there can be ticked. */
+const delShown = () => delRows().slice(delPage * PER, (delPage + 1) * PER).map((x) => ({ key: x.v.key, can: true }));
+/** Shift-click in the list: false when there is no range, and it is a single click. */
+function delRange(key) {
+  const from = delPin?.page === delPage ? delPin.key : null;
+  const keys = rangeKeys(delShown(), from, key);
+  if (!keys) return false;
+  delPin = { key, page: delPage };
+  delGroup(keys, picks.has(from));
+  if (!shiftUsed) { shiftUsed = true; chrome.storage.local.set({ [SHIFT_TIP]: true }).catch(() => {}); }
+  return true;
+}
+/** "Tick all N" on the list's page, or "Untick all" when all of them are ticked. */
+function delTickAll() {
+  const keys = pageKeys(delShown());
+  delGroup(keys, !keys.every((k) => picks.has(k)));
+}
+/** Ticks or unticks these, in screen order while there is room: still at most PER for one yes. */
+function delGroup(keys, on) {
+  const next = applyTicks(picks, keys, on, PER - ticked().length);
+  for (const k of keys) if (next.has(k)) picks.add(k); else picks.delete(k);
+  sentBar = backBar = null;
+  say(`${ticked().length} ticked. Up to ${PER} at a time.`);
+  render();
 }
 const TRASH = 'https://photos.google.com/trash';
 /** Nothing else can be deleted until the user has looked and everything was read again. */
@@ -2093,6 +2197,7 @@ await dropKeeps();
 records = await allRecords();
 marks = await allMarks();
 notes = await allTrash();
+shiftUsed = !!(await chrome.storage.local.get(SHIFT_TIP).catch(() => ({})))[SHIFT_TIP];
 await watchPhotos();
 render();
 const since = Date.now();
