@@ -1,9 +1,8 @@
 // Reading one chunk ahead while the current one is sent, with fake download and
-// YouTube fetches that take time. No network, no browser.
-import { test } from 'node:test';
-import assert from 'node:assert/strict';
+// YouTube fetches that take time on fake timers. No network, no browser, no real waiting.
+import { test, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createHash, randomBytes } from 'node:crypto';
-import { streamToSession, FatalError } from '../extension/lib/transfer.js';
+import { streamToSession, FatalError } from '../../extension/lib/transfer.js';
 
 const MIB = 1024 * 1024;
 const PIECE = 256 * 1024; // what one read() of the download hands over
@@ -98,41 +97,46 @@ function world(data, { readMs = 0, sendMs = 0, ranges = true, downloads = [], pu
   return { fetchFn, live, calls, stats, idle, get data() { return Buffer.concat(got); }, get have() { return have; } };
 }
 
-const run = (w, size, extra = {}) => streamToSession({
+beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date', 'performance'] }); });
+afterEach(() => { vi.useRealTimers(); });
+
+/** Runs every timer the operation sets, then hands back what it settled with. */
+async function drive(p) {
+  const settled = p.then((value) => ({ value }), (error) => ({ error }));
+  await vi.runAllTimersAsync();
+  const o = await settled;
+  if ('error' in o) throw o.error;
+  return o.value;
+}
+
+const start = (w, size, extra = {}) => streamToSession({
   sessionUri: 'https://upload.example/session', getUrl: async () => 'https://photos.example/video', getAuth: async () => 'tok',
   size, chunkSize: MIB, retryMs: 1, fetchFn: w.fetchFn, ...extra,
 });
+const run = (w, size, extra = {}) => drive(start(w, size, extra));
 
-/** Collects unhandled rejections while `fn` runs, and a little after. */
+/** Collects unhandled rejections while `fn` runs, and until Node has reported the last of them. */
 async function noStray(fn) {
   const stray = [];
   const h = (e) => stray.push(e);
   process.on('unhandledRejection', h);
-  try { await fn(); await new Promise((r) => setTimeout(r, 30)); } finally { process.off('unhandledRejection', h); }
-  assert.deepEqual(stray, [], 'no unhandled rejections');
+  try { await fn(); await vi.runAllTimersAsync(); await new Promise((r) => { setImmediate(r); }); } finally { process.off('unhandledRejection', h); }
+  expect(stray, 'no unhandled rejections').toStrictEqual([]);
 }
 
-test('reading and sending overlap: the time is about the larger of the two, not their sum', async (t) => {
-  // Small chunks, so the hashing (about 20 ms per MiB in plain JS) hardly counts.
+test('reading and sending overlap: the next chunk is read while the last one is sent', async () => {
   const chunk = 256 * 1024;
   for (const [readMs, sendMs] of [[400, 400], [240, 560], [560, 240]]) { // ms per MiB: 100, 60 or 140 ms per chunk
     const d = randomBytes(8 * chunk);
     const w = world(d, { readMs, sendMs });
-    const started = performance.now();
     const r = await run(w, d.length, { chunkSize: chunk });
-    const took = performance.now() - started;
-    const read = (readMs * d.length) / MIB; const send = (sendMs * d.length) / MIB;
-    t.diagnostic(`read ${read} ms, send ${send} ms, sum ${read + send} ms: took ${Math.round(took)} ms (${((read + send) / took).toFixed(2)}x faster than one after the other)`);
-    assert.equal(r.sha256, sha(d));
-    assert.ok(took >= Math.max(read, send), `took ${took} ms`);
-    // One after the other it would take read + send. Overlapped, only the first read of the
-    // smaller side shows, plus hashing and timer slack.
-    assert.ok(took < Math.max(read, send) + 0.6 * Math.min(read, send), `took ${took} ms, sum ${read + send} ms`);
-    // The second chunk was being read before the first had arrived.
-    assert.ok(w.stats.askedAtPutEnd[0] > chunk, `reading up to ${w.stats.askedAtPutEnd[0]} when the first chunk arrived`);
+    expect(r.sha256).toBe(sha(d));
+    // When each chunk had reached YouTube, the next one was already being read: the two overlap all the way.
+    const ahead = w.stats.askedAtPutEnd.slice(0, -1).map((asked, k) => asked > (k + 1) * chunk);
+    expect(ahead, `read up to ${w.stats.askedAtPutEnd} when each chunk arrived`).toStrictEqual(Array(7).fill(true));
     // Never more than two chunks read but not yet held by YouTube.
-    assert.ok(w.stats.maxAhead <= 2 * chunk, `ahead ${w.stats.maxAhead}`);
-    assert.ok(w.idle());
+    expect(w.stats.maxAhead <= 2 * chunk, `ahead ${w.stats.maxAhead}`).toBeTruthy();
+    expect(w.idle()).toBeTruthy();
   }
 });
 
@@ -144,20 +148,18 @@ for (const ranges of [true, false]) {
       const w = world(d, { readMs: 4, sendMs: 8, ranges, downloads: [{ dropAt: MIB + 3 * PIECE }, { dropAt: 3 * MIB + PIECE }] });
       const progress = [];
       const r = await run(w, d.length, { onProgress: (n) => progress.push(n) });
-      assert.equal(sha(w.data), sha(d));
-      assert.equal(r.sha256, sha(d));
-      assert.equal(r.bytes, d.length);
-      assert.equal(r.video.id, 'vid');
-      assert.deepEqual(progress, [MIB, 2 * MIB, 3 * MIB, 4 * MIB, d.length]);
-      let at = 0;
-      w.stats.bodies.forEach((b, i) => {
-        assert.equal(b.a, at, 'each part starts where the last ended');
-        if (i < w.stats.bodies.length - 1) assert.equal(b.length % (256 * 1024), 0);
-        at += b.length;
-      });
-      assert.equal(at, d.length);
-      assert.equal(w.calls.filter((c) => c.kind === 'get').length, 3);
-      assert.ok(w.idle());
+      expect(sha(w.data)).toBe(sha(d));
+      expect(r.sha256).toBe(sha(d));
+      expect(r.bytes).toBe(d.length);
+      expect(r.video.id).toBe('vid');
+      expect(progress).toStrictEqual([MIB, 2 * MIB, 3 * MIB, 4 * MIB, d.length]);
+      const starts = w.stats.bodies.map((b) => b.a);
+      const ends = w.stats.bodies.map((b) => b.a + b.length);
+      expect(starts, 'each part starts where the last ended').toStrictEqual([0, ...ends.slice(0, -1)]);
+      expect(ends.at(-1)).toBe(d.length);
+      expect(w.stats.bodies.slice(0, -1).filter((b) => b.length % (256 * 1024) !== 0), 'every part but the last is whole 256 KiB pieces').toStrictEqual([]);
+      expect(w.calls.filter((c) => c.kind === 'get').length).toBe(3);
+      expect(w.idle()).toBeTruthy();
     });
   });
 }
@@ -169,10 +171,10 @@ test('goes on from `from`: sending starts there, the hash still covers the whole
     const w = world(d, { readMs: 4, sendMs: 8, held: from });
     const r = await run(w, d.length, { from });
     const sent = w.calls.filter((c) => c.kind === 'put').map((c) => c.range);
-    assert.deepEqual(sent, [`bytes ${from}-${2 * MIB - 1}/${d.length}`, `bytes ${2 * MIB}-${3 * MIB - 1}/${d.length}`, `bytes ${3 * MIB}-${d.length - 1}/${d.length}`]);
-    assert.equal(sha(w.data), sha(d));
-    assert.equal(r.sha256, sha(d));
-    assert.ok(w.idle());
+    expect(sent).toStrictEqual([`bytes ${from}-${2 * MIB - 1}/${d.length}`, `bytes ${2 * MIB}-${3 * MIB - 1}/${d.length}`, `bytes ${3 * MIB}-${d.length - 1}/${d.length}`]);
+    expect(sha(w.data)).toBe(sha(d));
+    expect(r.sha256).toBe(sha(d));
+    expect(w.idle()).toBeTruthy();
   });
 });
 
@@ -183,13 +185,13 @@ test('Stop in the middle leaves nothing running', async () => {
     const ac = new AbortController();
     let both = null;
     setTimeout(() => { both = { readers: w.live.readers, puts: w.live.puts }; ac.abort(); }, 100); // mid-file
-    await assert.rejects(run(w, d.length, { signal: ac.signal }), { name: 'AbortError' });
-    assert.deepEqual(both, { readers: 1, puts: 1 }, 'a read and a send were both under way at Stop');
-    assert.ok(w.idle(), `still running: ${JSON.stringify({ ...w.live, timers: w.live.timers.size })}`);
-    assert.ok(w.have < d.length);
+    await expect(run(w, d.length, { signal: ac.signal })).rejects.toMatchObject({ name: 'AbortError' });
+    expect(both, 'a read and a send were both under way at Stop').toStrictEqual({ readers: 1, puts: 1 });
+    expect(w.idle(), `still running: ${JSON.stringify({ ...w.live, timers: w.live.timers.size })}`).toBeTruthy();
+    expect(w.have < d.length).toBeTruthy();
     const calls = w.calls.length;
-    await new Promise((r) => setTimeout(r, 60));
-    assert.equal(w.calls.length, calls, 'nothing new was asked for after Stop');
+    await vi.runAllTimersAsync();
+    expect(w.calls.length, 'nothing new was asked for after Stop').toBe(calls);
   });
 });
 
@@ -199,10 +201,10 @@ test('Stop from onProgress sends nothing more, even with the next chunk already 
     const w = world(d, { readMs: 1, sendMs: 20 }); // the next chunk is always ready first
     const ac = new AbortController();
     let n = 0;
-    await assert.rejects(run(w, d.length, { signal: ac.signal, onProgress: () => { if (++n === 2) ac.abort(); } }), { name: 'AbortError' });
-    assert.equal(w.have, 2 * MIB);
-    assert.equal(w.calls.filter((c) => c.kind === 'put').length, 2);
-    assert.ok(w.idle());
+    await expect(run(w, d.length, { signal: ac.signal, onProgress: () => { if (++n === 2) ac.abort(); } })).rejects.toMatchObject({ name: 'AbortError' });
+    expect(w.have).toBe(2 * MIB);
+    expect(w.calls.filter((c) => c.kind === 'put').length).toBe(2);
+    expect(w.idle()).toBeTruthy();
   });
 });
 
@@ -211,11 +213,11 @@ test('a failed send stops the read at once, even while it waits to retry', async
     const d = randomBytes(4 * MIB);
     // The second chunk's download drops and waits 1 s to retry; the first chunk's send then fails.
     const w = world(d, { readMs: 2, sendMs: 40, downloads: [{ dropAt: MIB + PIECE }], putFaults: [404] });
-    const started = performance.now();
-    await assert.rejects(run(w, d.length, { retryMs: 1000 }), (e) => e instanceof FatalError && /expired/.test(e.message));
-    assert.ok(performance.now() - started < 500, 'it did not wait out the retry');
-    assert.ok(w.idle());
-    assert.equal(w.calls.filter((c) => c.kind === 'get').length, 1);
+    const p = start(w, d.length, { retryMs: 1000 }).then(() => null, (e) => e);
+    await vi.advanceTimersByTimeAsync(999);
+    await expect(p, 'it ended before the retry was due').resolves.toSatisfy((e) => e instanceof FatalError && /expired/.test(e.message));
+    expect(w.idle()).toBeTruthy();
+    expect(w.calls.filter((c) => c.kind === 'get').length).toBe(1);
   });
 });
 
@@ -225,12 +227,12 @@ test('a read that fails for good one chunk ahead: that chunk is still sent, then
     // Drops inside the second chunk, then every retry fails, all while the first chunk is sent.
     const w = world(d, { readMs: 1, sendMs: 100, downloads: [{ dropAt: MIB + PIECE }, ...Array(10).fill({ status: 500 })] });
     const progress = [];
-    await assert.rejects(run(w, d.length, { onProgress: (n) => progress.push(n) }), /Download answered HTTP 500/);
-    assert.deepEqual(progress, [MIB], 'the first chunk finished and was reported');
-    assert.equal(w.have, MIB);
-    assert.equal(w.calls.filter((c) => c.kind === 'put').length, 1);
-    assert.equal(w.calls.filter((c) => c.kind === 'get').length, 6, 'one download and five retries, as before');
-    assert.ok(w.idle());
+    await expect(run(w, d.length, { onProgress: (n) => progress.push(n) })).rejects.toThrow(/Download answered HTTP 500/);
+    expect(progress, 'the first chunk finished and was reported').toStrictEqual([MIB]);
+    expect(w.have).toBe(MIB);
+    expect(w.calls.filter((c) => c.kind === 'put').length).toBe(1);
+    expect(w.calls.filter((c) => c.kind === 'get').length, 'one download and five retries, as before').toBe(6);
+    expect(w.idle()).toBeTruthy();
   });
 });
 
@@ -239,11 +241,11 @@ test('a read that is refused one chunk ahead: that chunk is still sent, then the
     const d = randomBytes(3 * MIB);
     const w = world(d, { readMs: 1, sendMs: 60, downloads: [{ dropAt: MIB + PIECE }, { type: 'text/html' }] });
     const progress = [];
-    await assert.rejects(run(w, d.length, { onProgress: (n) => progress.push(n) }), (e) => e instanceof FatalError && /Expected a video/.test(e.message));
-    assert.deepEqual(progress, [MIB]);
-    assert.equal(w.have, MIB);
-    assert.equal(w.calls.filter((c) => c.kind === 'get').length, 2);
-    assert.ok(w.idle());
+    await expect(await run(w, d.length, { onProgress: (n) => progress.push(n) }).then(() => null, (e) => e)).toSatisfy((e) => e instanceof FatalError && /Expected a video/.test(e.message));
+    expect(progress).toStrictEqual([MIB]);
+    expect(w.have).toBe(MIB);
+    expect(w.calls.filter((c) => c.kind === 'get').length).toBe(2);
+    expect(w.idle()).toBeTruthy();
   });
 });
 
@@ -252,8 +254,8 @@ test('YouTube retries still work while reading ahead', async () => {
     const d = randomBytes(3 * MIB + 5);
     const w = world(d, { readMs: 5, sendMs: 10, putFaults: [undefined, 500, undefined, 503] });
     const r = await run(w, d.length);
-    assert.equal(sha(w.data), sha(d));
-    assert.equal(r.sha256, sha(d));
-    assert.ok(w.idle());
+    expect(sha(w.data)).toBe(sha(d));
+    expect(r.sha256).toBe(sha(d));
+    expect(w.idle()).toBeTruthy();
   });
 });

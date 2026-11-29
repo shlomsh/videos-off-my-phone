@@ -1,9 +1,8 @@
-import { test } from 'node:test';
-import assert from 'node:assert/strict';
+import { test, expect } from 'vitest';
 import http from 'node:http';
 import { createHash, randomBytes } from 'node:crypto';
-import { Sha256 } from '../extension/lib/sha256.js';
-import { hashSource, streamToSession, probeSession, FatalError } from '../extension/lib/transfer.js';
+import { Sha256 } from '../../extension/lib/sha256.js';
+import { hashSource, streamToSession, probeSession, FatalError } from '../../extension/lib/transfer.js';
 
 const MIB = 1024 * 1024;
 const sha = (b) => createHash('sha256').update(b).digest('hex');
@@ -65,7 +64,7 @@ test('sha256 matches node for many lengths and splits', () => {
     const b = randomBytes(n);
     const h = new Sha256();
     for (let i = 0; i < n;) { const k = 1 + (i * 7) % 777; h.update(b.subarray(i, i + k)); i += k; }
-    assert.equal(h.hex(), sha(b), `length ${n}`);
+    expect(h.hex(), `length ${n}`).toBe(sha(b));
   }
 });
 
@@ -75,30 +74,31 @@ for (const ranges of [false, true]) {
     const s = await source(d, { ranges, dropAt: [700_000, 3 * MIB + 5] });
     const r = await hashSource(opts(s, null, d.length));
     close(s);
-    assert.deepEqual(r, { bytes: d.length, sha256: sha(d) });
+    expect(r).toStrictEqual({ bytes: d.length, sha256: sha(d) });
   });
 }
 
 test('refuses a source whose size differs from the listing', async () => {
   const d = randomBytes(MIB);
   const s = await source(d);
-  await assert.rejects(hashSource(opts(s, null, d.length + 1)), FatalError);
-  await assert.rejects(hashSource(opts(s, null, d.length - 1)), FatalError);
+  await expect(hashSource(opts(s, null, d.length + 1))).rejects.toThrow(FatalError);
+  await expect(hashSource(opts(s, null, d.length - 1))).rejects.toThrow(FatalError);
   close(s);
 });
 
 test('refuses a source that is not a video', async () => {
   const d = randomBytes(1000);
   const s = await source(d, { type: 'text/html' });
-  await assert.rejects(hashSource(opts(s, null, d.length)), /Expected a video/);
+  await expect(hashSource(opts(s, null, d.length))).rejects.toThrow(/Expected a video/);
   close(s);
 });
 
-for (const [name, faults] of Object.entries({
-  clean: [], 'server errors': [undefined, 500, undefined, undefined, 500], 'partly accepted chunk': [undefined, 'half'],
-  'lost reply mid-file': [undefined, 'lostreply'], 'lost final reply': [undefined, undefined, undefined, 'lostreply'],
-  'expired sign-in': [undefined, 401], 'error then failed status check': [500, 500],
-})) {
+// fresh: whether a renewed sign-in was asked for (only after YouTube refused the token).
+for (const [name, faults, fresh] of [
+  ['clean', [], false], ['server errors', [undefined, 500, undefined, undefined, 500], false], ['partly accepted chunk', [undefined, 'half'], false],
+  ['lost reply mid-file', [undefined, 'lostreply'], false], ['lost final reply', [undefined, undefined, undefined, 'lostreply'], false],
+  ['expired sign-in', [undefined, 401], true], ['error then failed status check', [500, 500], false],
+]) {
   for (const mode308 of ['real', 'override']) {
     test(`upload delivers identical bytes: ${name} (${mode308} 308)`, async () => {
       const d = randomBytes(3 * MIB + 777);
@@ -106,10 +106,10 @@ for (const [name, faults] of Object.entries({
       const y = await sink(d.length, { faults, mode308 });
       const r = await streamToSession(opts(s, y, d.length));
       close(s, y);
-      assert.equal(sha(y.api.data), sha(d));
-      assert.equal(r.sha256, sha(d));
-      assert.equal(r.video.id, 'vid123');
-      if (name === 'expired sign-in') assert.ok(y.api.tokens.includes('Bearer fresh'));
+      expect(sha(y.api.data)).toBe(sha(d));
+      expect(r.sha256).toBe(sha(d));
+      expect(r.video.id).toBe('vid123');
+      expect(y.api.tokens.includes('Bearer fresh'), 'a renewed sign-in').toBe(fresh);
     });
   }
 }
@@ -117,14 +117,14 @@ for (const [name, faults] of Object.entries({
 test('does not accept an early "finished" answer', async () => {
   const d = randomBytes(3 * MIB);
   const s = await source(d); const y = await sink(d.length, { faults: ['early'] });
-  await assert.rejects(streamToSession(opts(s, y, d.length)), /before the whole file/);
+  await expect(streamToSession(opts(s, y, d.length))).rejects.toThrow(/before the whole file/);
   close(s, y);
 });
 
 test('gives up after repeated server errors', async () => {
   const d = randomBytes(MIB);
   const s = await source(d); const y = await sink(d.length, { faults: Array(40).fill(500) });
-  await assert.rejects(streamToSession(opts(s, y, d.length)), /HTTP 500/);
+  await expect(streamToSession(opts(s, y, d.length))).rejects.toThrow(/HTTP 500/);
   close(s, y);
 });
 
@@ -132,8 +132,8 @@ test('stops when asked', async () => {
   const d = randomBytes(4 * MIB);
   const s = await source(d); const y = await sink(d.length);
   const ac = new AbortController();
-  await assert.rejects(streamToSession(opts(s, y, d.length, { signal: ac.signal, onProgress: () => ac.abort() })));
-  assert.ok(y.api.data.length < d.length);
+  await expect(streamToSession(opts(s, y, d.length, { signal: ac.signal, onProgress: () => ac.abort() }))).rejects.toThrow();
+  expect(y.api.data.length < d.length).toBeTruthy();
   close(s, y);
 });
 
@@ -145,19 +145,19 @@ test('Stop then Continue goes on in the same session without sending a byte twic
   const s = await source(d); const y = await sink(d.length);
   const ac = new AbortController();
   let n = 0;
-  await assert.rejects(streamToSession(opts(s, y, d.length, { signal: ac.signal, onProgress: () => { if (++n === 2) ac.abort(); } })));
+  await expect(streamToSession(opts(s, y, d.length, { signal: ac.signal, onProgress: () => { if (++n === 2) ac.abort(); } }))).rejects.toThrow();
   const held = y.api.data.length;
-  assert.equal(held, 2 * MIB);
+  expect(held).toBe(2 * MIB);
   const p = await probeSession({ sessionUri: y.url, size: d.length, token: 't' });
-  assert.deepEqual(p, { state: 'incomplete', offset: held });
+  expect(p).toStrictEqual({ state: 'incomplete', offset: held });
   const before = sent(y).length;
   const r = await streamToSession(opts(s, y, d.length, { from: p.offset }));
   close(s, y);
-  assert.equal(sha(y.api.data), sha(d), 'YouTube holds the file exactly once');
-  assert.equal(sent(y)[before], `bytes ${held}-${3 * MIB - 1}/${d.length}`, 'the first part sent again starts at the byte YouTube holds');
-  assert.equal(r.sha256, sha(d), 'the hash covers the whole file, read again from the start');
-  assert.equal(r.bytes, d.length);
-  assert.equal(r.video.id, 'vid123');
+  expect(sha(y.api.data), 'YouTube holds the file exactly once').toBe(sha(d));
+  expect(sent(y)[before], 'the first part sent again starts at the byte YouTube holds').toBe(`bytes ${held}-${3 * MIB - 1}/${d.length}`);
+  expect(r.sha256, 'the hash covers the whole file, read again from the start').toBe(sha(d));
+  expect(r.bytes).toBe(d.length);
+  expect(r.video.id).toBe('vid123');
 });
 
 for (const ranges of [false, true]) {
@@ -167,9 +167,9 @@ for (const ranges of [false, true]) {
     const s = await source(d, { ranges, dropAt: [2 * MIB + 3] }); const y = await sink(d.length, { held: d.subarray(0, held) });
     const r = await streamToSession(opts(s, y, d.length, { from: held }));
     close(s, y);
-    assert.equal(sha(y.api.data), sha(d));
-    assert.equal(r.sha256, sha(d));
-    assert.deepEqual(sent(y), [`bytes ${held}-${2 * MIB - 1}/${d.length}`, `bytes ${2 * MIB}-${3 * MIB - 1}/${d.length}`, `bytes ${3 * MIB}-${d.length - 1}/${d.length}`]);
+    expect(sha(y.api.data)).toBe(sha(d));
+    expect(r.sha256).toBe(sha(d));
+    expect(sent(y)).toStrictEqual([`bytes ${held}-${2 * MIB - 1}/${d.length}`, `bytes ${2 * MIB}-${3 * MIB - 1}/${d.length}`, `bytes ${3 * MIB}-${d.length - 1}/${d.length}`]);
   });
 }
 
@@ -177,19 +177,19 @@ test('every byte arrived but YouTube had not finished: it only asks, and sends n
   const d = randomBytes(3 * MIB + 777);
   const s = await source(d); const y = await sink(d.length, { held: d, faults: [308] });
   const p = await probeSession({ sessionUri: y.url, size: d.length, token: 't' });
-  assert.deepEqual(p, { state: 'incomplete', offset: d.length });
+  expect(p).toStrictEqual({ state: 'incomplete', offset: d.length });
   const r = await streamToSession(opts(s, y, d.length, { from: p.offset }));
   close(s, y);
-  assert.deepEqual(sent(y), []);
-  assert.equal(y.api.puts.length, 2);
-  assert.equal(r.sha256, sha(d));
-  assert.equal(r.video.id, 'vid123');
+  expect(sent(y)).toStrictEqual([]);
+  expect(y.api.puts.length).toBe(2);
+  expect(r.sha256).toBe(sha(d));
+  expect(r.video.id).toBe('vid123');
 });
 
 test('refuses to go on from a byte outside the file', async () => {
   const d = randomBytes(MIB);
   const s = await source(d); const y = await sink(d.length);
-  for (const from of [-1, d.length + 1, 0.5, NaN]) await assert.rejects(streamToSession(opts(s, y, d.length, { from })), FatalError, String(from));
+  for (const from of [-1, d.length + 1, 0.5, NaN]) await expect(streamToSession(opts(s, y, d.length, { from })), String(from)).rejects.toThrow(FatalError);
   close(s, y);
-  assert.deepEqual(y.api.puts, []);
+  expect(y.api.puts).toStrictEqual([]);
 });

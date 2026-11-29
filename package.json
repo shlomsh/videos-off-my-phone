@@ -3,7 +3,18 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test test/*.test.mjs",
+    "test": "vitest run",
+    "test:unit": "vitest run --project unit",
+    "test:dom": "vitest run --project dom",
+    "lint": "oxlint",
     "pack": "sh tools/pack-store.sh"
+  },
+  "devDependencies": {
+    "@interfere/landmines": "^0.4.0",
+    "css.escape": "^1.5.1",
+    "jsdom": "^29.1.1",
+    "msw": "^3.0.8",
+    "oxlint": "^1.95.0",
+    "vitest": "^5.1.2"
   }
 }
