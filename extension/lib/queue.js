@@ -8,7 +8,7 @@ import { VIS, chosenVis } from './gate.js';
  * the size the order goes by. Never uploads a key twice on its own.
  * Failures are counted in the order they end, across both lanes; a video that arrives resets the count.
  * A StopError, the third failure in a row, or the signal stops both lanes. What one was sending then
- * stays 'sending', and goes on in its own session next time.
+ * stays 'sending', and goes on in its own session next time. The one a StopError came from is 'Stopped', not failed.
  * `onStart(key, { inPlaceOf })`: a lane takes a video, in place of the one that did not arrive before it in that lane.
  */
 export async function runQueue(keys, d, { signal, onState = () => {}, onStart = () => {} } = {}) {
@@ -33,9 +33,11 @@ export async function runQueue(keys, d, { signal, onState = () => {}, onStart = 
         failuresInRow = 0;
       } catch (e) {
         if (both.aborted) return; // Stop, or the other lane stopped both: it waits to continue
+        // The daily limit, a lost Google Photos tab, a sign-in: nothing is wrong with this video. It waits to
+        // continue with the others, never "Did not upload" (review 0.16.0, item 2); a half-sent one goes on in its session.
+        if (e instanceof StopError) { onState(key, 'Stopped'); done.push({ key, result: 'stopped' }); stopBoth(e); return; }
         onState(key, `Failed: ${e.message ?? e}`);
         done.push({ key, result: 'failed' });
-        if (e instanceof StopError) { stopBoth(e); return; }
         if (++failuresInRow === 3) { stopBoth(new StopError('Three videos in a row failed, so the queue stopped.')); return; }
         after = key;
       }

@@ -23,6 +23,8 @@ export function photosTab({ id = 7, wiz = { SNlM0e: 'at-token', FdrFJe: 'sid', c
   if (wiz) win.WIZ_global_data = wiz;
   // Node's real fetch, looked up at each call: MSW patches it once its server listens, and answers every request.
   win.fetch = (...a) => globalThis.fetch(...a);
+  // and Node's AbortController, which that fetch accepts (jsdom's own is refused by it).
+  Object.assign(win, { AbortController: globalThis.AbortController, AbortSignal: globalThis.AbortSignal });
   return { id, windowId: 1, url: 'https://photos.google.com/', status: 'complete', win };
 }
 

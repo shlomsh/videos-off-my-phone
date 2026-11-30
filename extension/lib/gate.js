@@ -11,9 +11,14 @@ export const chosenVis = (record) => (VIS.includes(record?.privacy) ? record.pri
  * The stored choice is never changed here.
  */
 export function visibility(record, video) {
-  const chosen = chosenVis(record);
   const raw = video?.status?.privacyStatus;
   const actual = VIS.includes(raw) ? raw : null;
+  // Found on the channel again after its YouTube details were forgotten (Remove access, or the 30-day
+  // rule): the choice made at Move went with them. YouTube's own status of that copy, read just now,
+  // is taken as it is (found: true). It is never "less" here; the delete question says what it is,
+  // and that anyone can watch a Public one. No status from YouTube still blocks (unknown).
+  if (!VIS.includes(record?.privacy) && record?.foundAt) return { chosen: actual, actual, way: actual ? 'same' : 'unknown', found: true };
+  const chosen = chosenVis(record);
   const way = !actual ? 'unknown' : actual === chosen ? 'same' : VIS.indexOf(actual) < VIS.indexOf(chosen) ? 'more' : 'less';
   return { chosen, actual, way };
 }

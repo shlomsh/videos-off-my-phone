@@ -1,120 +1,160 @@
+// Finding a moved video on the channel again (lib/refind.js), after a new sign-in and every 25 days.
+// It links a record only to a video it matched exactly, and a re-linked record still meets every check
+// of the delete gate (lib/gate.js).
 import { test, expect } from 'vitest';
-import { originalOf, sameName, sameSize, matchUploads, toFind, relink, REFRESH_MS } from '../../extension/lib/refind.js';
-import { descriptionFor } from '../../extension/lib/meta.js';
+import { originalOf, sameName, sameSize, matchUploads, toFind, relink } from '../../extension/lib/refind.js';
 import { forgetYouTube } from '../../extension/lib/records.js';
 import { unsafeReasons, visibility } from '../../extension/lib/gate.js';
 
 const SHA = 'a'.repeat(64);
-const rec = { state: 'uploaded', size: 2_020_000_000, fileName: 'IMG_3968.MOV', sha256: SHA, at: '2026-11-01T10:00:00Z', forgotten: true };
+const SIZE = 2_020_000_000;
+const rec = { state: 'uploaded', size: SIZE, fileName: 'IMG_3968.MOV', sha256: SHA, at: '2026-11-01T10:00:00Z', forgotten: true };
+/** A video on the channel as YouTube lists it. */
 const yt = (id, o = {}) => ({
-  id, snippet: { channelId: 'UC', title: o.title ?? '2 Nov 2026', description: o.description ?? '' },
-  fileDetails: { fileSize: String(o.size ?? rec.size), ...(o.fileName !== undefined && { fileName: o.fileName }) },
+  id, snippet: { channelId: o.channel ?? 'UC', title: o.title ?? '2 Nov 2026', description: o.description ?? '' },
+  fileDetails: { fileSize: String(o.size ?? SIZE), ...(o.fileName !== undefined && { fileName: o.fileName }) },
+});
+const LINE = 'Original file: IMG_3968.MOV';
+
+// ---- the name: fileDetails.fileName, then the "Original file:" line, then the title
+
+for (const [why, record, video, expected] of [
+  ['fileDetails.fileName is the name', rec, { fileName: 'IMG_3968.MOV' }, true],
+  ['fileDetails.fileName is enough, whatever the title and text say', rec, { fileName: 'IMG_3968.MOV', title: 'Cabin weekend', description: 'Filmed by Dana.' }, true],
+  ['no fileDetails.fileName: the line after the text', rec, { description: `Filmed by Dana.\n\n${LINE}` }, true],
+  ['an empty fileDetails.fileName: the line', rec, { fileName: '', description: LINE }, true],
+  ['words before the line: not the line', rec, { description: `See ${LINE}` }, false],
+  ['a line someone changed: not the line', rec, { description: 'Original file: IMG_3968.mov' }, false],
+  ['neither: the title, as uploads from before v50 have the file name as their title', rec, { title: 'IMG_3968.MOV' }, true],
+  ['a title from before v50 had "<" and ">" stripped', { ...rec, fileName: 'a<b>.MOV' }, { title: 'ab.MOV' }, true],
+  ['a title from before v50 was cut to 100 characters', { ...rec, fileName: `${'x'.repeat(120)}.MOV` }, { title: 'x'.repeat(100) }, true],
+  ['a title from before v50 was cleaned, then cut', { ...rec, fileName: `<${'x'.repeat(120)}.MOV` }, { title: 'x'.repeat(100) }, true],
+  ['a title without the ending is not the name', rec, { title: 'IMG_3968' }, false],
+  ['a title of its own is not the name', rec, { title: 'Cabin weekend' }, false],
+  // YouTube may fill fileDetails.fileName with something of its own for API uploads; that must not hide the line.
+  ['a different fileDetails.fileName falls through to the line', rec, { fileName: 'videoplayback', description: LINE }, true],
+  ['a different fileDetails.fileName falls through to the title', rec, { fileName: 'videoplayback', title: 'IMG_3968.MOV' }, true],
+  ['a different fileDetails.fileName and nothing else', rec, { fileName: 'videoplayback' }, false],
+  // A title of "Video" is what a nameless file got before v50; it must not match a record with no name.
+  ['a record with no name matches nothing', { ...rec, fileName: '' }, { title: 'Video' }, false],
+]) {
+  test(`same name: ${why}`, () => {
+    expect(sameName(record, yt('a', video))).toBe(expected);
+  });
+}
+
+for (const [why, description, expected] of [
+  ['the last line counts; spaces at its end do not', `Original file: OTHER.MOV\nmore\n\n${LINE}  `, 'IMG_3968.MOV'],
+  ['no line', 'Filmed by Dana.', ''],
+  ['no description', undefined, ''],
+]) {
+  test(`the "Original file:" line: ${why}`, () => {
+    expect(originalOf(description)).toBe(expected);
+  });
+}
+
+for (const [why, record, video, expected] of [
+  ['the same bytes', rec, yt('a'), true],
+  ['one byte more', rec, yt('a', { size: SIZE + 1 }), false],
+  ['YouTube gives no size', rec, { id: 'a', fileDetails: {} }, false],
+  ['the record has no size', { ...rec, size: undefined }, yt('a'), false],
+  ['a size of 0 is no size', { ...rec, size: 0 }, yt('a', { size: 0 }), false],
+]) {
+  test(`same size, exactly: ${why}`, () => {
+    expect(sameSize(record, video)).toBe(expected);
+  });
+}
+
+// ---- matching: exact size plus name, and never a guess
+
+const right = yt('right', { description: LINE });
+const bigger = yt('bigger', { description: LINE, size: SIZE + 1 });
+const other = yt('other', { description: 'Original file: IMG_0001.MOV' });
+for (const [why, wanted, uploads, opts, expected] of [
+  ['one video of the same size and name', [['k', rec]], [right, bigger, other], {}, [['k', 'right']]],
+  ['two videos match: not found', [['k', rec]], [right, bigger, other, yt('twin', { title: 'IMG_3968.MOV' })], {}, [['k', null]]],
+  ['nothing matches: not found', [['k', rec]], [bigger, other], {}, [['k', null]]],
+  ['another channel\'s video is never one of ours', [['k', rec]], [yt('right', { description: LINE, channel: 'UCx' })], {}, [['k', null]]],
+  ['a video already linked to another record is not a candidate', [['k', rec]], [right, bigger, other], { taken: new Set(['right']) }, [['k', null]]],
+  ['two records match one video: neither is linked', [['k', rec], ['k2', { ...rec }]], [right], {}, [['k', null], ['k2', null]]],
+]) {
+  test(`matching: ${why}`, () => {
+    expect([...matchUploads(wanted, uploads, { channelId: 'UC', ...opts })]).toStrictEqual(expected);
+  });
+}
+
+// ---- what is looked for: forgotten links, and links last read over 25 days ago
+
+const NOW = Date.parse('2026-12-20T00:00:00Z');
+const DAYS25 = '2026-11-25T00:00:00.000Z'; // exactly 25 days before NOW
+const OVER25 = '2026-11-24T23:59:59.000Z'; // one second more
+const RECENT = '2026-12-19T00:00:00.000Z';
+const linked = (o) => ({ state: 'uploaded', id: 'y', channel: 'UC', ...o });
+for (const [why, record, expected] of [
+  ['a forgotten link is looked for again', { ...rec }, { again: ['k'], refresh: [] }],
+  ['an upload with no video id is looked for again', { state: 'uploaded', size: 1, fileName: 'a' }, { again: ['k'], refresh: [] }],
+  ['a forgotten one deleted here is not looked for', { ...rec, deletedAt: RECENT }, { again: [], refresh: [] }],
+  ['a linked one deleted here is not read again', linked({ at: OVER25, deletedAt: RECENT }), { again: [], refresh: [] }],
+  ['a link sent over 25 days ago is read again', linked({ at: OVER25 }), { again: [], refresh: ['k'] }],
+  ['a link sent exactly 25 days ago is not read yet', linked({ at: DAYS25 }), { again: [], refresh: [] }],
+  ['a link found within 25 days is not read again, however old the upload', linked({ at: OVER25, foundAt: RECENT }), { again: [], refresh: [] }],
+  ['a link found over 25 days ago is read again', linked({ at: '2026-10-01T00:00:00Z', foundAt: OVER25 }), { again: [], refresh: ['k'] }],
+  ['a link on another channel is not read on this one', linked({ channel: 'UCx', at: OVER25 }), { again: [], refresh: [] }],
+  ['an upload still being sent is not looked for', { state: 'sending', at: OVER25 }, { again: [], refresh: [] }],
+  ['an upload YouTube could not say about is not looked for', { state: 'uncertain', forgotten: true, at: OVER25 }, { again: [], refresh: [] }],
+]) {
+  test(`what is looked for: ${why}`, () => {
+    expect(toFind(new Map([['k', record]]), 'UC', NOW)).toStrictEqual(expected);
+  });
+}
+
+// ---- found again
+
+const FOUND = '2026-12-20T00:00:00Z';
+test('found again: the record is linked to the video, on this channel, found now; nothing else changes', () => {
+  expect(relink(rec, 'right', 'UC', FOUND)).toStrictEqual({ state: 'uploaded', size: SIZE, fileName: 'IMG_3968.MOV', sha256: SHA, at: rec.at, id: 'right', channel: 'UC', foundAt: FOUND });
 });
 
-test('the name comes from fileDetails.fileName first, when YouTube gives it', () => {
-  expect(sameName(rec, yt('a', { fileName: 'IMG_3968.MOV' }))).toBe(true);
-  // Title and description say nothing: the file name alone is enough.
-  expect(sameName(rec, yt('a', { fileName: 'IMG_3968.MOV', title: 'Cabin weekend', description: 'Filmed by Dana.' }))).toBe(true);
+// What the delete gate is given for a copy that passes every other check.
+const details = { size: SIZE, original: true, sharedAlbums: [], width: 1920, height: 1080 };
+const onYouTube = (privacyStatus) => ({
+  ...yt('right', { description: LINE }), status: { uploadStatus: 'processed', privacyStatus }, processingDetails: { processingStatus: 'succeeded' },
+  fileDetails: { fileSize: String(SIZE), videoStreams: [{ widthPixels: 1920, heightPixels: 1080 }] },
+});
+/** A record after Remove access or the 30-day rule: its YouTube side, and the choice made at Move, are gone. */
+const [[, forgotten]] = [...forgetYouTube(new Map([['k', { ...rec, forgotten: undefined, id: 'old', channel: 'UC', privacy: 'unlisted' }]]))];
+const back = relink(forgotten, 'right', 'UC', FOUND);
+
+test('a forgotten record never passes the delete gate', () => {
+  expect(unsafeReasons({ record: forgotten, details, video: onYouTube('private'), channelId: 'UC' })).toStrictEqual(['no finished upload on record']);
 });
 
-test('without fileDetails.fileName, the "Original file:" line is used', () => {
-  expect(sameName(rec, yt('a', { description: descriptionFor('Filmed by Dana.', 'IMG_3968.MOV') }))).toBe(true);
-  expect(sameName(rec, yt('a', { fileName: '', description: 'Original file: IMG_3968.MOV' }))).toBe(true);
-  // The last such line counts; spaces at its end do not.
-  expect(originalOf('Original file: OTHER.MOV\nmore\n\nOriginal file: IMG_3968.MOV  ')).toBe('IMG_3968.MOV');
-  expect(originalOf('Filmed by Dana.')).toBe('');
-  expect(originalOf(undefined)).toBe('');
-  // Words around the line, or a line someone changed, are not the line.
-  expect(sameName(rec, yt('a', { description: 'See Original file: IMG_3968.MOV' }))).toBe(false);
-  expect(sameName(rec, yt('a', { description: 'Original file: IMG_3968.mov' }))).toBe(false);
+// The choice was forgotten, so a copy found again is judged by what YouTube says of it now (known gap, 0.15.0).
+// Unlisted was held as "Not as you chose" before (the choice was taken as Private). Now it passes, as found.
+for (const status of ['private', 'unlisted', 'public']) {
+  test(`found again and ${status} on YouTube: taken as it is`, () => {
+    expect(visibility(back, onYouTube(status))).toStrictEqual({ chosen: status, actual: status, way: 'same', found: true });
+  });
+  test(`found again and ${status} on YouTube: passes the delete gate`, () => {
+    expect(unsafeReasons({ record: back, details, video: onYouTube(status), channelId: 'UC' })).toStrictEqual([]);
+  });
+}
+
+test('found again with no status from YouTube: unknown', () => {
+  expect(visibility(back, onYouTube(undefined))).toStrictEqual({ chosen: null, actual: null, way: 'unknown', found: true });
 });
 
-test('without either, the title: uploads from before v50 have the file name as their title', () => {
-  expect(sameName(rec, yt('a', { title: 'IMG_3968.MOV' }))).toBe(true);
-  expect(sameName({ ...rec, fileName: 'a<b>.MOV' }, yt('a', { title: 'ab.MOV' }))).toBe(true);
-  const long = `${'x'.repeat(120)}.MOV`;
-  expect(sameName({ ...rec, fileName: long }, yt('a', { title: 'x'.repeat(100) }))).toBe(true);
-  expect(sameName(rec, yt('a', { title: 'IMG_3968' }))).toBe(false);
-  expect(sameName(rec, yt('a', { title: 'Cabin weekend' }))).toBe(false);
+test('found again with no status from YouTube: held, for that reason alone', () => {
+  expect(unsafeReasons({ record: back, details, video: onYouTube(undefined), channelId: 'UC' })).toStrictEqual([expect.stringMatching(/^privacy is unknown/)]);
 });
 
-test('a fileDetails.fileName that is there but different falls through to the next source', () => {
-  // YouTube may fill it with something of its own for API uploads; that must not hide the line.
-  expect(sameName(rec, yt('a', { fileName: 'videoplayback', description: 'Original file: IMG_3968.MOV' }))).toBe(true);
-  expect(sameName(rec, yt('a', { fileName: 'videoplayback', title: 'IMG_3968.MOV' }))).toBe(true);
-  expect(sameName(rec, yt('a', { fileName: 'videoplayback' }))).toBe(false);
-});
-
-test('the size must be exactly the same', () => {
-  expect(sameSize(rec, yt('a'))).toBe(true);
-  expect(sameSize(rec, yt('a', { size: rec.size + 1 }))).toBe(false);
-  expect(sameSize(rec, { id: 'a', fileDetails: {} })).toBe(false);
-  expect(sameSize({ ...rec, size: undefined }, yt('a'))).toBe(false);
-});
-
-test('matching: exact size plus name, and never a guess', () => {
-  const line = 'Original file: IMG_3968.MOV';
-  const up = [yt('right', { description: line }), yt('bigger', { description: line, size: rec.size + 1 }), yt('other', { description: 'Original file: IMG_0001.MOV' })];
-  expect([...matchUploads([['k', rec]], up, { channelId: 'UC' })]).toStrictEqual([['k', 'right']]);
-  // Two videos match: not found.
-  expect([...matchUploads([['k', rec]], [...up, yt('twin', { title: 'IMG_3968.MOV' })], { channelId: 'UC' })]).toStrictEqual([['k', null]]);
-  // Nothing matches: not found.
-  expect([...matchUploads([['k', rec]], [up[1], up[2]], { channelId: 'UC' })]).toStrictEqual([['k', null]]);
-  // Another channel's video is never one of ours.
-  expect([...matchUploads([['k', rec]], [{ ...up[0], snippet: { ...up[0].snippet, channelId: 'UCx' } }], { channelId: 'UC' })]).toStrictEqual([['k', null]]);
-  // A video already linked to another record is not a candidate.
-  expect([...matchUploads([['k', rec]], up, { channelId: 'UC', taken: new Set(['right']) })]).toStrictEqual([['k', null]]);
-  // Two records that match one video: neither is linked.
-  expect([...matchUploads([['k', rec], ['k2', { ...rec }]], up, { channelId: 'UC' })]).toStrictEqual([['k', null], ['k2', null]]);
-});
-
-test('what is looked for: forgotten links, and links last found over 30 days ago, never deleted ones', () => {
-  const now = Date.parse('2026-12-20T00:00:00Z');
-  const old = new Date(now - REFRESH_MS - 1000).toISOString();
-  const young = new Date(now - 1000).toISOString();
-  const records = new Map([
-    ['forgot', { ...rec }],
-    ['noid', { state: 'uploaded', size: 1, fileName: 'a' }],
-    ['deleted', { ...rec, deletedAt: young }],
-    ['old', { state: 'uploaded', id: 'x', channel: 'UC', at: old }],
-    ['oldfound', { state: 'uploaded', id: 'y', channel: 'UC', at: old, foundAt: young }],
-    ['young', { state: 'uploaded', id: 'z', channel: 'UC', at: young }],
-    ['otherch', { state: 'uploaded', id: 'w', channel: 'UCx', at: old }],
-    ['sending', { state: 'sending', at: old }],
-  ]);
-  expect(toFind(records, 'UC', now)).toStrictEqual({ again: ['forgot', 'noid'], refresh: ['old'] });
-});
-
-test('a re-linked record passes the gate only as any record would; a forgotten one never does', () => {
-  const [[, forgotten]] = [...forgetYouTube(new Map([['k', { ...rec, forgotten: undefined, id: 'old', channel: 'UC', privacy: 'private' }]]))];
-  expect(forgotten.id).toBe(undefined);
-  const details = { size: rec.size, original: true, sharedAlbums: [], width: 1920, height: 1080 };
-  const video = { ...yt('right', { description: 'Original file: IMG_3968.MOV' }), status: { uploadStatus: 'processed', privacyStatus: 'private' }, processingDetails: { processingStatus: 'succeeded' }, fileDetails: { fileSize: String(rec.size), videoStreams: [{ widthPixels: 1920, heightPixels: 1080 }] } };
-  expect(unsafeReasons({ record: forgotten, details, video, channelId: 'UC' })).toStrictEqual(['no finished upload on record']);
-  const back = relink(forgotten, 'right', 'UC', '2026-12-20T00:00:00Z');
-  expect(back).toStrictEqual({ state: 'uploaded', size: rec.size, fileName: 'IMG_3968.MOV', sha256: SHA, at: rec.at, id: 'right', channel: 'UC', foundAt: '2026-12-20T00:00:00Z' });
-  // The gate still does all of its checks; here they pass.
-  expect(unsafeReasons({ record: back, details, video, channelId: 'UC' })).toStrictEqual([]);
-});
-
-test('a copy found again is judged by what YouTube says of it now, since the choice was forgotten (known gap, 0.15.0)', () => {
-  const [[, forgotten]] = [...forgetYouTube(new Map([['k', { ...rec, forgotten: undefined, id: 'old', channel: 'UC', privacy: 'unlisted' }]]))];
-  expect(forgotten.privacy).toBe(undefined); // the choice goes with the YouTube side
-  const back = relink(forgotten, 'right', 'UC', '2026-12-20T00:00:00Z');
-  const details = { size: rec.size, original: true, sharedAlbums: [], width: 1920, height: 1080 };
-  const video = (privacyStatus) => ({ ...yt('right', { description: 'Original file: IMG_3968.MOV' }), status: { uploadStatus: 'processed', privacyStatus }, processingDetails: { processingStatus: 'succeeded' }, fileDetails: { fileSize: String(rec.size), videoStreams: [{ widthPixels: 1920, heightPixels: 1080 }] } });
-  // Unlisted was held as "Not as you chose" before (chosen was taken as Private). Now it passes, as found.
-  for (const s of ['private', 'unlisted', 'public']) {
-    expect(visibility(back, video(s))).toStrictEqual({ chosen: s, actual: s, way: 'same', found: true });
-    expect(unsafeReasons({ record: back, details, video: video(s), channelId: 'UC' })).toStrictEqual([]);
-  }
-  // No status from YouTube still blocks.
-  expect(visibility(back, video(undefined)).way).toBe('unknown');
-  expect(unsafeReasons({ record: back, details, video: video(undefined), channelId: 'UC' }).join()).toMatch(/privacy is unknown/);
-  // One that kept its choice (found again within 25 days, never forgotten) is still held when less private.
-  const kept = relink({ ...rec, forgotten: undefined, id: 'right', channel: 'UC', privacy: 'private' }, 'right', 'UC', '2026-12-20T00:00:00Z');
-  expect(visibility(kept, video('unlisted')).way).toBe('less');
-  expect(visibility(kept, video('unlisted')).found).toBe(undefined);
-  // Never found again (no foundAt), no choice stored: from before the choice existed, so Private as before.
-  expect(visibility({ state: 'uploaded', id: 'x', channel: 'UC' }, video('unlisted')).way).toBe('less');
-});
+for (const [why, record, expected] of [
+  // Found again within 25 days, never forgotten: the choice was kept.
+  ['one that kept its choice is held when less private', relink({ ...rec, forgotten: undefined, id: 'right', channel: 'UC', privacy: 'private' }, 'right', 'UC', FOUND), { chosen: 'private', actual: 'unlisted', way: 'less' }],
+  // Never found again, no choice stored: from before the choice existed, so Private, as before.
+  ['one from before the choice existed is taken as Private', { state: 'uploaded', id: 'right', channel: 'UC' }, { chosen: 'private', actual: 'unlisted', way: 'less' }],
+]) {
+  test(`unlisted on YouTube: ${why}`, () => {
+    expect(visibility(record, onYouTube('unlisted'))).toStrictEqual(expected);
+  });
+}

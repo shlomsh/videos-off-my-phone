@@ -20,8 +20,8 @@ export const CHANNEL = 'UCmine';
 const UPLOAD = 'https://www.googleapis.com/upload/youtube/v3/videos';
 export const sha = (b) => createHash('sha256').update(b).digest('hex');
 
-/** YouTube's resumable uploads: sessions by id, each with its key, metadata, and the bytes it holds. */
-function youtube(nameToKey) {
+/** YouTube's resumable uploads: sessions by id, each with its key, metadata, and the bytes it holds. Also used by the page scenes. */
+export function resumable(nameToKey) {
   const tube = { sessions: new Map(), open: new Map(), waiters: new Set(), starts: [], refuseStart: null, hold: false, finished: new Map(), n: 0 };
   const changed = () => { for (const x of [...tube.waiters]) if (x.cond()) { tube.waiters.delete(x); x.resolve(); } };
   tube.until = (cond) => { if (cond()) return Promise.resolve(); const p = Promise.withResolvers(); tube.waiters.add({ cond, resolve: p.resolve }); return p.promise; };
@@ -31,7 +31,6 @@ function youtube(nameToKey) {
   const holds = (s) => s.got.reduce((n, b) => n + b.length, 0);
   const incomplete = (s) => new HttpResponse(null, { status: 308, headers: holds(s) ? { range: `bytes=0-${holds(s) - 1}` } : {} });
   tube.handlers = [
-    http.get('https://www.googleapis.com/youtube/v3/channels', () => HttpResponse.json({ items: [{ id: CHANNEL, snippet: { title: 'Mine' } }] })),
     http.post(UPLOAD, async ({ request }) => {
       const video = await request.json();
       const key = nameToKey(/Original file: (.+)$/.exec(video.snippet.description)?.[1]);
@@ -66,21 +65,10 @@ function youtube(nameToKey) {
   return tube;
 }
 
-/**
- * sizes: key -> bytes in Google Photos. local: chrome.storage.local to start with. privacy: key -> the choice at Move.
- * Returns { site, tube, chrome, google (the sign-in flows), data, d, handlers, signIn, record }.
- */
-export function uploadWorld({ sizes, local = {}, privacy = {}, meta = {} }) {
-  const keys = Object.keys(sizes);
-  const data = new Map(keys.map((k) => [k, randomBytes(sizes[k])]));
-  const name = (k) => `${k}.MOV`;
-  const site = photosSite(keys.map((k, i) => ({ key: k, name: name(k), size: sizes[k], at: Date.UTC(2026, 10, 20) - i * 86_400_000, length: 5000 })));
-  const tube = youtube((n) => keys.find((k) => name(k) === n));
-  const tab = photosTab();
-  const google = { flows: [], consented: true };
-  const chrome = installPageChrome({ tabs: [tab], local: structuredClone(local), google });
-  const download = `https://video-downloads.googleusercontent.com`;
-  const handlers = [
+/** Google Photos' download address for a video (pLFTfd) and its bytes, with Range, from `data` (key -> bytes). */
+export function downloads(data) {
+  const download = 'https://video-downloads.googleusercontent.com';
+  return [
     http.post('https://photos.google.com/_/PhotosUi/data/batchexecute', async ({ request }) => {
       if (new URL(request.url).searchParams.get('rpcids') !== 'pLFTfd') return undefined;
       const [[key]] = JSON.parse(JSON.parse(new URLSearchParams(await request.text()).get('f.req'))[0][0][1]);
@@ -92,7 +80,25 @@ export function uploadWorld({ sizes, local = {}, privacy = {}, meta = {} }) {
       const from = Number(/bytes=(\d+)-/.exec(request.headers.get('range') ?? '')?.[1] ?? 0);
       return new HttpResponse(all.subarray(from), { status: 206, headers: { 'content-type': 'video/quicktime', 'content-length': String(all.length - from), 'content-range': `bytes ${from}-${all.length - 1}/${all.length}` } });
     }),
-    ...site.handlers, ...tube.handlers,
+  ];
+}
+
+/**
+ * sizes: key -> bytes in Google Photos. local: chrome.storage.local to start with. privacy: key -> the choice at Move.
+ * Returns { site, tube, chrome, google (the sign-in flows), data, d, handlers, signIn, record }.
+ */
+export function uploadWorld({ sizes, local = {}, privacy = {}, meta = {} }) {
+  const keys = Object.keys(sizes);
+  const data = new Map(keys.map((k) => [k, randomBytes(sizes[k])]));
+  const name = (k) => `${k}.MOV`;
+  const site = photosSite(keys.map((k, i) => ({ key: k, name: name(k), size: sizes[k], at: Date.UTC(2026, 10, 20) - i * 86_400_000, length: 5000 })));
+  const tube = resumable((n) => keys.find((k) => name(k) === n));
+  const tab = photosTab();
+  const google = { flows: [], consented: true };
+  const chrome = installPageChrome({ tabs: [tab], local: structuredClone(local), google });
+  const handlers = [
+    http.get('https://www.googleapis.com/youtube/v3/channels', () => HttpResponse.json({ items: [{ id: CHANNEL, snippet: { title: 'Mine' } }] })),
+    ...downloads(data), ...site.handlers, ...tube.handlers,
   ];
   const getAuth = (force) => yt.getToken(CLIENT, force);
   const d = {

@@ -37,8 +37,8 @@ Prepared 26 Nov 2026 from `extension/manifest.json` 0.11.0 and [listing.md](list
 > Free and open source. No ads, no account with us, no server of ours. Your videos go straight from Google Photos to YouTube.
 >
 > HOW IT WORKS
-> 1. Choose: your videos, biggest first. Tick the ones to move to YouTube, or send a video straight to Delete with no YouTube copy.
-> 2. Move to YouTube: each video streams from Google Photos to your channel. Nothing is saved to disk. Size, resolution, length and day are then compared with the original.
+> 1. Choose: your videos, biggest first. Send each one to Move to YouTube, or straight to Delete with no YouTube copy. Nothing happens yet.
+> 2. Move to YouTube: one yes uploads them, and you choose who can watch. Each copy is checked against the original (size, resolution, length, day), then goes to Delete by itself.
 > 3. Delete from Google Photos, only after your yes: the original goes to the Google Photos trash, where it stays for 30 days. The extension never empties the trash.
 >
 > WHAT YOU SHOULD KNOW
@@ -58,6 +58,7 @@ Prepared 26 Nov 2026 from `extension/manifest.json` 0.11.0 and [listing.md](list
 > Free up storage by moving the user's own videos from Google Photos to their own YouTube channel: upload a video they choose, check the YouTube copy is complete, and then, only after they confirm, move the Google Photos original to the trash.
 
 ### Permission justifications (paste one per field)
+- **alarms** (new in 0.15.0): Once a day, and at each Chrome start, forgets YouTube details (video IDs, the channel) that have not been read from YouTube again for 30 days, as the YouTube API Services policy requires, also when the user does not open the extension. Nothing is sent anywhere, and nothing is deleted at YouTube or in Google Photos.
 - **identity**: Signs the user in to Google with chrome.identity.launchWebAuthFlow, to get YouTube upload and read-only access for their own channel.
 - **scripting**: Runs the Google Photos web calls inside the user's own open photos.google.com tab, where their session is: list videos and their details, read the original file, check shared albums and the trash, and move a video the user confirmed to the trash.
 - **storage**: Keeps, in this Chrome only, one record per moved or deleted video (so nothing is uploaded or deleted twice), the user's choices, and the signed-in channel. The sign-in token is kept in session storage (memory) only.

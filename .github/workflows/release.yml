@@ -52,9 +52,15 @@ jobs:
           else
             echo "new=true" >> "$GITHUB_OUTPUT"
           fi
+      - name: Install test packages
+        if: steps.v.outputs.new == 'true'
+        run: npm ci
       - name: Tests
         if: steps.v.outputs.new == 'true'
         run: npm test
+      - name: Lint (landmines)
+        if: steps.v.outputs.new == 'true'
+        run: npm run lint
       - name: Store zip
         if: steps.v.outputs.new == 'true'
         run: npm run pack

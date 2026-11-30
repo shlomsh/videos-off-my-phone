@@ -49,7 +49,7 @@ Script (about 3 minutes; record the screen with your voice or captions in Englis
    - Dry-run first: if the sign-in window's address bar is too short to show the client ID, before step 3 paste the same sign-in address into a normal tab and show it there.
 4. Choose the account. Show the consent screen: the app name "Videos Off My Phone" and the two YouTube permissions. Click **Continue/Allow**.
 5. Back in the app, show the channel name. Say: "youtube.readonly confirms the channel."
-6. Pick one short test video, choose **Private**, click **Move**. Show the upload finishing. Say: "youtube.upload uploads only the chosen video."
+6. Pick one short test video and click **Move to YouTube**: it goes to step 2, and nothing is uploaded yet. In step 2, click **Upload 1 to YouTube**, choose **Private**, and show the upload finishing. Say: "youtube.upload uploads only the chosen video."
 7. Show the check result (size, resolution, Private). Say: "youtube.readonly reads back the uploaded video to check it is complete before any delete."
 8. Open YouTube Studio and show the same video there, Private.
 9. Optional: show the delete question and say "the Google Photos original is moved to the trash only after this yes." Use a throwaway clip.

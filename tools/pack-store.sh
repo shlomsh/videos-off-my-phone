@@ -10,6 +10,8 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 cp -R extension "$tmp/ext"
 find "$tmp/ext" -name '.DS_Store' -delete
+# Hidden files and folders are never part of the extension (a design tool left a cache folder here, 29 Nov 2026).
+find "$tmp/ext" -mindepth 1 -name '.*' -prune -exec rm -rf {} +
 node -e '
 const fs = require("fs");
 const p = process.argv[1];

@@ -44,16 +44,22 @@ async function pageRpc(id, data) {
   }
 }
 
+export const RPC_MS = 20_000;
 async function rpc(tabId, id, data, tries = 3) {
   let result;
   for (let attempt = 1; ; attempt++) {
     try {
-      const [res] = await chrome.scripting.executeScript({
-        target: { tabId }, world: 'MAIN', func: pageRpc, args: [id, data],
-      });
+      // A frozen or discarded tab may never answer (review 0.16.0, item 7): 20 s, then it counts as lost.
+      let late = false;
+      const [res] = await Promise.race([
+        chrome.scripting.executeScript({ target: { tabId }, world: 'MAIN', func: pageRpc, args: [id, data] }),
+        new Promise((r) => { setTimeout(() => { late = true; r([]); }, RPC_MS); }),
+      ]);
+      // The tab is there but does not answer: said as that, never as a lost or closed tab, which would not be true.
+      if (late) throw new StopError('Google Photos did not answer properly. Try again in a moment.');
       result = res?.result;
       if (result) break;
-    } catch { /* the tab may be reloading */ }
+    } catch (e) { if (e instanceof StopError) throw e; /* the tab may be reloading */ }
     if (attempt >= tries) throw new StopError('Lost the Google Photos tab. Keep one open at photos.google.com.');
     await new Promise((r) => setTimeout(r, 2000));
   }
@@ -84,11 +90,38 @@ export function parseDetails(data, key) {
     albums: (d?.[19] ?? []).map(parseAlbum),
   };
   details.sharedAlbums = details.albums.filter((a) => a.shared).map((a) => a.title);
+  details.sharedKeys = details.albums.filter((a) => a.shared).map((a) => a.key);
   if (details.key !== key) throw new Error('Google Photos returned a different item than requested.');
   if (typeof details.fileName !== 'string' || !Number.isSafeInteger(details.size) || details.size <= 0) {
     throw new Error(FORMAT);
   }
   return details;
+}
+
+/**
+ * The share link of each shared album, from the album list (the call the Albums page uses). The details of a
+ * video name its albums but leave the share key empty, and /album/<key> does not open an album someone else
+ * owns, so the only link that opens every shared album is /share/<key>?key=<share key> (checked 29 Nov 2026).
+ * An album with no share key gets no link. Read-only.
+ */
+export function parseAlbumLinks(data, links = new Map()) {
+  if (!Array.isArray(data?.[0] ?? [])) throw new StopError(FORMAT);
+  for (const a of data?.[0] ?? []) {
+    const m = a?.at?.(-1)?.[ALBUM];
+    if (!isKey(a?.[0]) || !Array.isArray(m)) continue;
+    const share = typeof m[5] === 'string' && /^[\w-]{10,}$/.test(m[5]) ? m[5] : null;
+    if (m[4] && share) links.set(a[0], `https://photos.google.com/share/${a[0]}?key=${share}`);
+  }
+  return { links, next: typeof data?.[1] === 'string' && data[1] ? data[1] : null };
+}
+export async function getAlbumLinks(tabId, pages = 10) {
+  const links = new Map();
+  let next = null;
+  for (let i = 0; i < pages; i++) {
+    ({ next } = parseAlbumLinks(await rpc(tabId, 'Z5xsfc', [next, null, null, null, 1, null, null, 100, [2], 5]), links));
+    if (!next) break;
+  }
+  return links;
 }
 
 export function checkDownloadUrl(link) {

@@ -17,8 +17,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Unit tests
+      - name: Install test packages
+        run: npm ci
+      - name: Tests (unit and jsdom)
         run: npm test
+      - name: Lint (landmines)
+        run: npm run lint
       - name: Syntax check
         run: for f in $(git ls-files 'extension/*.js'); do node --check "$f"; done
       - name: Store zip builds (no key, STORE_BUILD on)

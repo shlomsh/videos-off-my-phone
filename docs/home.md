@@ -10,8 +10,8 @@ Free and open source. No ads, no account with us, no server of ours.
 Your Google storage (15 GB free) is shared by Gmail, Google Drive and Google Photos. **YouTube storage doesn't count toward your Google storage.** Videos are usually the biggest things in Google Photos, so moving them to your own YouTube channel frees the most space.
 
 ## What it does
-1. **Choose.** It lists the videos in your Google Photos, biggest first. You pick which to move and which to simply delete.
-2. **Move.** Each video goes straight from Google Photos to your own YouTube channel, in its original quality. You choose who can watch it: only you (Private), people with the link (Unlisted), or everyone (Public).
+1. **Choose.** It lists the videos in your Google Photos, biggest first. You send each one to Move to YouTube, or straight to Delete with no YouTube copy. Nothing happens yet.
+2. **Move to YouTube.** One yes uploads them, straight from Google Photos to your own YouTube channel, in their original quality. You choose who can watch them: only you (Private), people with the link (Unlisted), or everyone (Public).
 3. **Check.** It compares the YouTube copy with the original: size, resolution, length and day.
 4. **Delete, only after your yes.** For each video, it asks you by name. Then it moves the Google Photos original to the Google Photos trash. Google Photos then removes it from your phone. The trash keeps it for 30 days.
 

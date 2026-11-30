@@ -9,14 +9,42 @@ Most people don't know this. It is the first thing the app and its listing shoul
 
 Two more things to say every time: **free** and **open source**.
 
-## Draft listing text
+## One message (approved 29 Nov 2026)
+The words for the app, store, site and video are in [message-plan.md](message-plan.md): **Free your phone.** and **Your own YouTube channel doesn't use your Google storage.** (not "doesn't count toward"). The store description to paste is at the end of that file.
+
+- **Short description from 0.15.0** (130 of 132): Free your phone. Your own YouTube channel doesn't use your Google storage. Move big videos there, then delete them after your yes.
+
+## Earlier draft listing text (before 0.15.0)
 - **Store title:** Videos Off My Phone – Free Up Storage for Google Photos™
-- **Short description** (store limit 132 characters): Free and open source. Move big videos to your own YouTube channel, which doesn't use your Google storage, then delete the originals.
-- **Opening lines (README and store):**
-  - Your phone and your Google storage fill up with videos. YouTube storage doesn't count toward your Google storage.
-  - Videos Off My Phone moves your biggest videos from Google Photos to your own YouTube channel, in full original quality. You choose who can watch: only you, people with the link, or everyone.
-  - It checks that the copy is complete, then deletes the Google Photos original for you, one confirmed video at a time. Google Photos then removes it from your phone.
-  - Free and open source. No ads, no account with us, no server of ours. Your videos go straight from Google Photos to YouTube.
+- **Short description** (store limit 132 characters; it is the manifest description, from 0.15.0): Free your phone. Your own YouTube channel doesn't use your Google storage. Move big videos there, then delete them after your yes.
+- **Description** (29 Nov 2026, the one message of docs/message-plan.md, for the website, the video, the app and the store):
+
+> Free your phone. Your own YouTube channel doesn't use your Google storage.
+>
+> Videos Off My Phone moves your big videos from Google Photos to your own YouTube channel, in full original quality, then helps you delete them. Nothing is deleted without your yes. Put it all there, private or unlisted: you choose who can watch each video, and the title and description.
+>
+> Free and open source. No servers, no account with us, no ads. Your videos go straight from Google Photos to YouTube, in your own browser.
+>
+> BEFORE YOU START
+> Open Google Photos in Chrome, signed in, and keep that tab open. You can open the app from any page. Click it on a video in Google Photos to start with that video.
+>
+> HOW IT WORKS
+> 1. Choose: your videos, biggest first. Send each one to Move to YouTube, or straight to Delete with no YouTube copy. Nothing happens yet.
+> 2. Move to YouTube: one yes uploads them, and you choose who can watch. Each copy is checked against the original (size, resolution, length, day), then goes to Delete by itself.
+> 3. Delete from Google Photos, after your yes: the original goes to the Google Photos trash, where it stays for 30 days. The extension never empties the trash.
+>
+> WHAT YOU SHOULD KNOW
+> • Google Photos has no public interface for this. The extension uses the same internal web calls the Google Photos website uses, in your own open Google Photos tab, with your existing session. It never sees your password. If Google changes these calls, the extension stops and deletes nothing.
+> • It can upload to YouTube and read what it uploaded. It cannot delete or change anything on YouTube.
+> • A video in a shared album is deleted only after a yes to a question that says it also leaves that album for everyone in it.
+> • YouTube does not give the original file back. Keep another copy of anything you can't replace.
+> • YouTube has daily upload limits.
+> • The steps for removing the videos from your phone are written for iPhone.
+>
+> By using it you agree to the YouTube Terms of Service (https://www.youtube.com/t/terms).
+>
+> Google Photos and YouTube are trademarks of Google LLC. This extension is not made or endorsed by Google.
+
 - **Attribution line:** Google Photos and YouTube are trademarks of Google LLC. This app is not made or endorsed by Google.
 
 ## Words to avoid

@@ -7,9 +7,34 @@ export const clock = (d = new Date()) => d.toLocaleTimeString([], { hour: '2-dig
 export const day = (ms) => new Date(ms).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' });
 export const month = (ms) => new Date(ms).toLocaleDateString([], { month: 'long', year: 'numeric' });
 export const count = (n, one = 'video', many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
-/** The start page: what the app does, and its three steps. The user deletes; the app helps. */
-export const START_INTRO = 'It moves your biggest videos from Google Photos to your own YouTube channel, in full original quality, then helps you delete the originals. Your phone and your Google storage get the space back.';
-export const START_STEPS = ['Choose your biggest videos', 'Move them to YouTube. Every copy is checked', 'Delete them from Google Photos, after your yes'];
+// Step 2 while it cannot compare: no Google Photos tab, or that tab is signed out (owner's report, 29 Nov 2026).
+export const PHOTOS_WAIT = {
+  head: 'Waiting for Google Photos.',
+  tile: 'Waiting', // the same as the step pill; the head gives the reason
+  shut: 'The copies are compared with Google Photos. Open it in Chrome, and keep that tab open.',
+  signedOut: 'The copies are compared with Google Photos. Sign in on the Google Photos tab.',
+};
+// v59: the Google Photos row in the account menu, and the avatar's label while it is not ready.
+export const PHOTOS_ROW = {
+  out: 'not signed in',
+  outText: 'Sign in on the Google Photos tab, then try again.',
+  shutLabel: 'Google Photos is not open.',
+  outLabel: 'Google Photos is not signed in.',
+};
+// The start screen (v58), in the same words as the website, the video and the store (docs/message-plan.md).
+export const START = {
+  head: 'Free your phone.',
+  news: 'Your own YouTube channel doesn’t use your Google storage. Put it all there, private or unlisted.',
+  what: 'Videos Off My Phone moves your big videos from Google Photos to your own YouTube channel, then helps you delete them. Nothing is deleted without your yes.',
+  photosOk: 'open and signed in',
+  photosOut: 'open, not signed in',
+  photosShut: 'not open',
+  photosLook: 'looking for it',
+  tip: 'Tip: you can open this app from any page. Click it on a video in Google Photos to start with that video.',
+  facts: ['Free', 'Open source', 'No servers', 'No account with us', 'No ads'],
+  zero: 'Videos on your own YouTube channel don’t use your Google storage.',
+  art: 'Your Google storage is shared by Gmail, Google Drive and Google Photos. Your big videos are copied to your own YouTube channel, which doesn’t use your Google storage: it stays at 0 GB. Then they are deleted from Google Photos after your yes, and the space comes back.',
+};
 
 /**
  * The delete question's sentence about YouTube copies, by the real count: c have a YouTube copy, of n.
@@ -53,6 +78,44 @@ export const STOPPED = {
   many: (n) => `The ${n} half-sent ones carry on where they stopped.`,
   tile: 'Half sent',
   tileSub: 'Carries on where it stopped',
+};
+/**
+ * The new step 2 (0.16.0; owner: "1 is choose, 2 should include those marked to be moved"). Moving to YouTube
+ * in Choose only sorts: the video waits in step 2 until the yes there.
+ * Words approved by the owner, 29 Nov 2026 ("Approve A and B", docs/app-model.md): step 1 names a step, steps 2 and 3
+ * name the act (upload, delete). Kept here so they can be changed in one place.
+ */
+export const READY = {
+  stamp: 'Sent to Move to YouTube', // the player's moment after "Move to YouTube"
+  note: (facts) => `Sent to Move to YouTube: ${facts}. It uploads after your yes in step 2.`, // the player's foot, with Undo
+  faded: 'In Move to YouTube', // a faded tile in Choose ("Going to YouTube" stays for uploading or checking)
+  head: (n) => `${count(n)} ${n === 1 ? 'is' : 'are'} ready to move.`, // step 2's heading, or the ready group's own
+  tile: 'Ready to move', // a step-2 tile
+  pill: (n) => `${n} to move`, // the step pill, only while nothing uploads
+  button: (n) => `Upload ${n} to YouTube`, // step 2's main button (A): the ready ones plus any stopped ones
+  first: 'It is in step 2 now, ready to move.', // step 3's "Move to YouTube first"
+};
+/**
+ * The "Who can watch" question (0.16.0): its button names the act, as step 2's button does (A: "Upload N as Private",
+ * was "Move N as …"), and "it"/"them" follow the count (v45-49).
+ */
+const itThem = (n) => (n === 1 ? 'it' : 'them');
+export const MOVE_ASK = {
+  head: (n) => `Who can watch ${itThem(n)} on YouTube?`,
+  group: (n) => `Who can watch ${itThem(n)}`,
+  yes: (n, name) => `Upload ${n} as ${name}`,
+  publicWarn: (n) => `Anyone on the internet can find and watch ${itThem(n)}. Home videos often show people, faces and places.`,
+};
+/** "Put them back in Choose" with one video (v45-49: "it"/"them" follow the count). */
+export const backWords = (n) => (n === 1 ? 'Put it back in Choose' : STOPPED.back);
+/**
+ * The header counter (B, approved 29 Nov 2026): what was deleted from Google Photos. Not "moved out": "move" is
+ * step 2's word, and this counts only what left Google Photos.
+ */
+export const COUNTER = {
+  short: 'out of Google Photos', // under the number in the header
+  long: 'out of Google Photos so far', // the finished screen
+  full: (size, n) => `${size} out of Google Photos by this app, ${count(n)}. Google Photos empties its trash after 30 days.`, // its label
 };
 /** The stopped page's footer note for `n` half-sent ones: v53's words for one (v56). */
 export const halfNote = (n) => (n > 1 ? STOPPED.many(n) : n === 1 ? STOPPED.note : '');
@@ -133,13 +196,13 @@ export function stayWords({ went = 0, broke = 0, channel = 0, other = 0 }) {
 /**
  * The way on from step 2 (v55): the main button never counts videos from earlier moves.
  * `mine` of this move are in Delete, of `total` there (what the step 3 pill shows); `stays`: some of this move stay.
- * Gives { main: 'delete' | 'choose', text, quiet (the text button "Go to Delete: N from before", or null), note }.
+ * Gives { main: 'delete' | 'choose', text, quiet (the text button "Proceed with Delete: N from before", or null), note }.
  */
 export function nextWords({ mine = 0, total = 0, stays = false }) {
   const before = Math.max(0, total - mine);
-  if (!(mine > 0)) return { main: 'choose', text: 'Choose videos', quiet: before ? `Go to Delete: ${before} from before` : null, note: '' };
+  if (!(mine > 0)) return { main: 'choose', text: 'Continue choosing', quiet: before ? `Proceed with Delete: ${before} from before` : null, note: '' };
   const note = `Delete now has the ${mine} from this move${before ? ` and ${before} from before` : ''}.`;
-  return stays || before ? { main: 'delete', text: 'Go to Delete', quiet: null, note } : { main: 'delete', text: `Next: delete ${mine}`, quiet: null, note: '' };
+  return stays || before ? { main: 'delete', text: 'Proceed with Delete', quiet: null, note } : { main: 'delete', text: `Next: delete ${mine}`, quiet: null, note: '' };
 }
 /**
  * The Move dialog's yellow line (v55, board E52; words v58): `n` of the ticked videos are in a shared album.
@@ -157,7 +220,13 @@ export const STAYS = { text: 'Stays in Google Photos', broke: 'Not fully checked
  * for one video (`ask(1, 1)`) or for several (`ask(n, of)`: n of the `of` asked about are in a shared album).
  */
 export const SHARED_DEL = {
-  tile: 'In a shared album. Deleting it takes it out for everyone.',
+  // Tile words (owner, 29 Nov 2026: "Yes, change it"): "this video" and "the album", so it cannot be read as deleting the album.
+  tile: 'In a shared album. Deleting this video takes it out of the album for everyone.',
+  /** v60: the words around the first album's name, in quotes; `more` other shared albums are counted, not named. */
+  named: (kind, more = 0) => (kind === 'tile'
+    ? [`In the shared album${more ? 's' : ''} `, more ? ` and ${more} more. Deleting this video takes it out of them for everyone.` : '. Deleting this video takes it out of the album for everyone.']
+    : [`It is in the shared album${more ? 's' : ''} `, more ? ` and ${more} more, so deleting it also takes it out of those albums for everyone in them.` : ', so deleting it also takes it out of that album for everyone in it.']),
+  label: (name) => `${name}. Opens Google Photos in a new tab.`,
   ask: (n, of = 1) => (!(n > 0) ? '' : of === 1 ? 'It is in a shared album, so deleting it also takes it out of that album for everyone in it.'
     : n === 1 ? '1 of them is in a shared album, so deleting it also takes it out of that album for everyone in it.'
       : `${n} of them are in a shared album, so deleting them also takes them out of that album for everyone in it.`),
@@ -229,7 +298,7 @@ export function isoLength(s) {
 // The rules answer in exact words; people get plain ones.
 export function plainReason(r) {
   const album = /^in a shared album \(.*\)$/.test(r);
-  if (album) return 'It is in a shared album. Deleting it would take it out of that album for everyone.'; // no album names (v58)
+  if (album) return 'It is in a shared album. Deleting it would take it out of that album for everyone.'; // a reason line, kept short; step 3 names the album (v60)
   const other = /^(.+) is different$/.exec(r);
   if (other) return `${other[1]} is not the same on both sides. Keep the original.`;
   const privacy = /^privacy is (\w+), not (\w+)$/.exec(r);
@@ -266,8 +335,10 @@ export function plainError(message) {
   if (/Another Videos Off My Phone page is busy/i.test(m)) return say('no', 'Videos Off My Phone is busy in another tab.', 'Use that tab, or close it and try again here.');
   if (/^Nothing was deleted\. /.test(m)) return say('stop', 'Nothing was deleted.', m.slice(21), 'photos');
   if (/Not signed in to Google Photos/i.test(m)) return say('fail', 'Google Photos is not signed in.', 'Sign in on the Google Photos tab, then try again.', 'photos');
+  // A tab that is there but does not answer (frozen, or discarded by Chrome) is not "no tab" (review 0.16.0, item 7).
+  if (/Lost the Google Photos tab|^Google Photos did not answer properly/i.test(m)) return say('info', 'Google Photos did not answer properly.', 'Try again in a moment. The exact answer is in the details, behind the circle at the top.', 'photos');
   if (/Google Photos tab|Open photos\.google\.com/i.test(m)) return say('fail', 'No Google Photos tab is open.', 'Open Google Photos in another tab and keep it open, then try again.', 'photos');
-  if (/quota|upload limit|uploadLimit|exceeded the number/i.test(m)) return say('clock', 'That is all YouTube takes for now.', 'YouTube allows about 100 uploads a day. What is left stays ticked. Try again tomorrow.');
+  if (/quota|upload limit|uploadLimit|exceeded the number/i.test(m)) return say('clock', 'That is all YouTube takes for now.', 'YouTube allows about 100 uploads a day. What is left waits in step 2. Try again tomorrow.');
   if (/Three videos in a row/i.test(m)) return say('fail', 'Uploading stopped after 3 failures in a row.', 'Check your connection, then continue.');
   if (/changed its response format/i.test(m)) return say('fail', 'Google Photos has changed.', 'This app does not understand its answer any more, so it stopped.');
   if (/^Google Photos (answered HTTP|returned no data)/.test(m)) return say('info', 'Google Photos did not answer properly.', 'Try again in a moment. The exact answer is in the details, behind the circle at the top.');

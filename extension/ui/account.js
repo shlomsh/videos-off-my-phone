@@ -60,9 +60,13 @@ export function askRemove({ moved, counter, act }) {
 }
 
 /** The lines of "finish first", from finishCounts(): a line whose count is 0 is left out. */
-export function finishLines({ done, left, sending }) {
+export function finishLines({ done, left, sending, ready = 0, toDelete = 0 }) {
   const one = (n, a, b) => (n === 1 ? a : b);
+  const vids = (n) => `${n} ${one(n, 'video', 'videos')}`;
   return [
+    // In the steps' own words (review 0.16.0, item 21): "N videos are ready to move." / "N videos are ready to delete."
+    ready ? { tone: 'c-yt', icon: 'clock', strong: `${vids(ready)} ${one(ready, 'is', 'are')} ready to move.`, text: '' } : null,
+    toDelete ? { tone: 'c-wait', icon: 'info', strong: `${vids(toDelete)} ${one(toDelete, 'is', 'are')} ready to delete.`, text: '' } : null,
     done ? { tone: 'c-safe', icon: 'check', text: `${done} ${one(done, 'moved video is', 'moved videos are')} deleted from Google Photos. Nothing to do.` } : null,
     left ? { tone: 'c-wait', icon: 'info', strong: `${left} ${one(left, 'moved video is', 'moved videos are')} still in Google Photos.`, text: one(left, ' Delete it here first, or the new version may move it again.', ' Delete them here first, or the new version may move them again.') } : null,
     sending ? { tone: 'c-yt', icon: 'clock', strong: `${sending} ${one(sending, 'is', 'are')} still uploading.`, text: one(sending, ' Wait until YouTube has it.', ' Wait until YouTube has them.') } : null,

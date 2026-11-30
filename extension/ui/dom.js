@@ -108,12 +108,24 @@ export const askDelete = (title, one, text, yes = 'Delete') => askDeleteMany(tit
 export function askDeleteMany(title, list, text, yes = 'Delete') {
   return new Promise((resolve) => {
     const no = h('button', { type: 'button', class: 'btn sec', autofocus: true, onclick: () => d.close('no') }, 'Cancel');
-    const d = h('dialog', { class: 'dlg', 'aria-labelledby': 'dlg-title' }, h('div', { class: 'in' },
-      h('h2', { id: 'dlg-title' }, title),
+    // Several (option A, 29 Nov): every ticked video is listed, so nothing is deleted unseen. Only the list scrolls; the
+    // heading, the paragraph and the buttons stay in view (design spec 1). A row: picture, size and status, then its album.
+    const many = list.length > 1;
+    const rows = many
+      ? h('ul', { class: 'many3', tabindex: '0', 'aria-labelledby': 'dlg-title', 'data-f': 'dlg-list' }, list.map(({ pic, name, size, safe = false, shared = false, pub = false, albumName = null }) => h('li', { title: name },
+        h('span', { class: 'pt4' }, pic), h('span', { class: 'stack g2' }, h('span', { class: 'l1' }, h('b', null, size), h('span', { class: `line1 ${safe ? 'c-safe' : 'c-stop'}` }, icon(safe ? 'check' : 'stop', 16), safe ? 'On YouTube' : 'No YouTube copy')),
+          pub ? h('span', { class: 'line1 pub' }, icon('info', 16), 'Anyone can watch the YouTube copy.') : null,
+          shared ? h('span', { class: 'line1 shd' }, icon('held', 16), h('span', { class: 'albr' }, albumName ?? 'In a shared album')) : null))))
       // shared (v58): in a shared album, so the reader sees which ones the sentence below is about.
-      h('ul', null, list.map(({ pic, name, facts, copy, safe = false, shared = false }) => h('li', null, h('span', { class: 'pt2' }, pic), h('span', { class: 'stack g4' }, h('strong', null, name), h('span', null, facts), h('span', { class: `line1 ${safe ? 'c-safe' : 'c-stop'}` }, icon(safe ? 'check' : 'stop', 16), copy),
-        shared ? h('span', { class: 'line1 shd' }, icon('held', 16), 'In a shared album') : null)))),
-      h('p', null, text),
+      // pub (0.15.0): its YouTube copy is Public, said under it as the one-video question says it.
+      // album (review 0.16.0, item 26): the tile's own sentence that names the album, in place of "In a shared album".
+      : h('ul', null, list.map(({ pic, name, facts, copy, safe = false, shared = false, pub = false, album = null }) => h('li', null, h('span', { class: 'pt2' }, pic), h('span', { class: 'stack g4' }, h('strong', null, name), h('span', null, facts), h('span', { class: `line1 ${safe ? 'c-safe' : 'c-stop'}` }, icon(safe ? 'check' : 'stop', 16), copy),
+        pub ? h('span', { class: 'line1 pub' }, icon('info', 16), 'Anyone can watch the YouTube copy.') : null,
+        shared ? h('span', { class: 'line1 shd' }, icon('held', 16), album ? h('span', null, album) : 'In a shared album') : null))));
+    const d = h('dialog', { class: `dlg${many ? ' many' : ''}`, 'aria-labelledby': 'dlg-title' }, h('div', { class: 'in' },
+      h('h2', { id: 'dlg-title' }, title),
+      many ? h('p', null, text) : rows,
+      many ? rows : h('p', null, text),
       h('div', { class: 'bt' }, no, h('button', { type: 'button', class: 'btn bare', onclick: () => d.close('yes') }, yes))));
     // A click outside cancels, but not the second click of a double click that opened it.
     let at = 0;

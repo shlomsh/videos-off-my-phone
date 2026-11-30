@@ -2,7 +2,7 @@
 
 **Free and open source.** A Chrome extension that moves your biggest videos from Google Photos to your own YouTube channel, in full original quality, then deletes the Google Photos originals for you.
 
-Your phone and your Google storage fill up with videos. Your Google storage (15 GB free) is shared by Gmail, Google Drive and Google Photos, but **YouTube storage doesn't count toward it**. A video moved to your own channel stops using your Google storage, and Google Photos then removes it from your phone.
+Your phone and your Google storage fill up with videos. Your Google storage (15 GB free) is shared by Gmail, Google Drive and Google Photos, but **your own YouTube channel doesn't use it**. A video moved to your own channel stops using your Google storage, and Google Photos then removes it from your phone.
 
 - You choose who can watch each copy: only you (Private, the default), people with the link (Unlisted) or everyone (Public).
 - The app checks that the YouTube copy is complete before it offers to delete anything. It deletes one confirmed video at a time, and only after your yes.
@@ -15,8 +15,8 @@ Website and privacy policy: <https://videos-off-my-phone.vercel.app/>
 - **From this repo:** open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and choose the `extension` folder. The manifest `key` gives it the ID `bplbdmkohpldgicplabdeplehdcnfcfa`, which the built-in sign-in expects.
 
 ## How it works
-1. **Choose.** Your Google Photos videos, largest first. Tick them, then move them to YouTube, or send them to Delete with no YouTube copy. Nothing is moved or deleted yet.
-2. **Move to YouTube.** Each video streams from Google Photos to YouTube without being saved to disk. Every byte is counted and hashed, and YouTube must report the same size.
+1. **Choose.** Your videos, biggest first. Send each one to Move to YouTube, or straight to Delete with no YouTube copy. Nothing happens yet.
+2. **Move to YouTube.** One yes uploads them, and you choose who can watch. Each video streams from Google Photos to YouTube without being saved to disk; every byte is counted and hashed, and YouTube must report the same size. Each copy is checked against the original (size, resolution, length, day), then goes to Delete by itself.
 3. **Delete from Google Photos.** Only after your yes. Right before each delete, YouTube and Google Photos are asked again. The copy must still be on your channel, finished, the same size, and no less private than you chose. A video in a shared album is deleted only after a yes to a question that says it also leaves that album for everyone. If anything doesn't match or doesn't answer, nothing is deleted.
 
 Deleted originals go to the Google Photos trash, which Google empties after 30 days. The app never empties the trash and never deletes or changes anything on YouTube.

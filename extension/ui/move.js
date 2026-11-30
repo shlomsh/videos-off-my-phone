@@ -1,7 +1,7 @@
 // The Move dialog (canvas v32, v35, v50): who can watch them, and their title and description.
 // One box with three pages: the choice (E23/E24), "Title and description" (E45) and "Titles, one by one" (E46).
 import { h, icon } from './dom.js';
-import { gb, count, sharedWords } from './text.js';
+import { gb, count, sharedWords, MOVE_ASK } from './text.js';
 import { titleFor, ownTitle, takenDay, originalLine, WORDS_MAX, TITLE_MAX } from '../lib/meta.js';
 
 /** The row's summary of the title and description setting, from drawn words. */
@@ -70,15 +70,16 @@ export function askMove({ sub, options, first = 'private', warn = {}, note = '',
       const pickWho = (v) => {
         who = v;
         for (const r of rows) r.classList.toggle('on', r.dataset.v === v);
-        tip.hidden = !warn[v];
-        tip.lastChild.textContent = warn[v] ?? '';
+        const w = typeof warn[v] === 'function' ? warn[v](list.length) : warn[v];
+        tip.hidden = !w;
+        tip.lastChild.textContent = w ?? '';
         go.textContent = yes(options.find((o) => o.value === v), list.length);
       };
       pickWho(who);
       queueMicrotask(paint);
       return [
-        head('Who can watch them on YouTube?', typeof sub === 'function' ? sub(list) : sub),
-        h('div', { class: 'vlist', role: 'radiogroup', 'aria-label': group }, rows),
+        head(MOVE_ASK.head(list.length), typeof sub === 'function' ? sub(list) : sub),
+        h('div', { class: 'vlist', role: 'radiogroup', 'aria-label': typeof group === 'function' ? group(list.length) : group }, rows),
         tip,
         box2,
         h('div', { class: 'trow' }, h('span', { class: 'stack g4' }, h('strong', null, 'Title and description'), h('span', { class: 'sm mute', 'data-f': 'tsum' }, titleSummary(set, one))),
@@ -94,7 +95,7 @@ export function askMove({ sub, options, first = 'private', warn = {}, note = '',
       const ex = h('strong', null, titleFor(draft, one));
       const redo = () => { ex.textContent = titleFor(draft, one); };
       return [
-        head('Title and description', `For the ${count(list.length)} you move now.`),
+        head('Title and description', `For the ${count(list.length)} you upload now.`), // rule A (review 0.16.0, item 29)
         h('label', { class: 'fld' }, h('span', { class: 'fl' }, 'Title'),
           h('input', { type: 'text', value: draft.words, placeholder: 'Your words, optional', maxlength: String(WORDS_MAX), 'data-f': 'twords', oninput: (e) => { draft.words = e.target.value; redo(); } })),
         h('label', { class: 'chk2' }, h('input', { type: 'checkbox', checked: draft.date, 'data-f': 'tdate', onchange: (e) => { draft.date = e.target.checked; redo(); } }), h('span', null, 'Add the date taken')),

@@ -1,9 +1,10 @@
 // Finding a moved video on the channel again (canvas v43, matching as in v50), after a new sign-in
-// and every 30 days. Pure: the app gives it the records and the channel's uploads.
+// and every 25 days. Pure: the app gives it the records and the channel's uploads.
 // It only ever links a record to a video it matched exactly. It never deletes anything.
 import { clean } from './meta.js';
 
-export const REFRESH_MS = 30 * 86400_000;
+// Read again after 25 days, before the 30-day clean-up (records.js forgetStale) would forget it.
+export const REFRESH_MS = 25 * 86400_000;
 
 /** The name in the last "Original file: <name>" line of a description, or ''. */
 export function originalOf(description) {

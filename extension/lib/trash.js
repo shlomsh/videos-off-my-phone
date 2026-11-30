@@ -22,12 +22,13 @@ import { rowState, factsFor, differs } from '../ui/rows.js';
 //  8. Nothing is sent while an earlier one is not cleared up.
 
 /** Why a video may not be deleted without a copy. Anything unknown counts against it. */
-export function bareReasons({ record, details }) {
+/** Why a video sent to Delete with no copy may not be deleted. A shared album only with a yes to a question that named it (sharedOk), as for a moved one (owner, 28 Nov: v60, B). */
+export function bareReasons({ record, details, sharedOk = false }) {
   if (record) return ['it has an upload record'];
   const no = [];
   if (!details?.contentId) no.push('no content id from Google Photos');
   if (!Array.isArray(details?.sharedAlbums)) no.push('shared albums unknown');
-  else if (details.sharedAlbums.length) no.push(`in a shared album (${details.sharedAlbums.join(', ')})`);
+  else if (details.sharedAlbums.length && sharedOk !== true) no.push(`in a shared album (${details.sharedAlbums.join(', ')})`);
   return no;
 }
 
@@ -69,13 +70,14 @@ export async function trashOne({ key, fileName, size, duration, kind, sharedOk =
   if (!details.contentId) no('Google Photos did not give enough information.');
   const record = await d.getRecord(key);
   if (kind === 'bare') {
-    const reasons = bareReasons({ record, details });
+    const reasons = bareReasons({ record, details, sharedOk: sharedOk === true });
     if (reasons.length) no(plainReason(reasons[0]));
   } else if (record?.state !== 'uploaded' || !record.id) no('This app has no finished upload for it.');
-  if (await d.libraryId(key, details.timestamp) !== details.contentId) no('The library list does not show the same video.');
-  if (await d.itemId(key) !== details.contentId) no('Google Photos gave two different answers about it.');
+  // The trash first (review 0.16.0, item 3): one deleted elsewhere is never in the library, so the library check would hide why.
   const before = new Set((await d.trashList()).map((i) => i.contentId));
   if (before.has(details.contentId)) no('It is already in the trash.');
+  if (await d.libraryId(key, details.timestamp) !== details.contentId) no('The library list does not show the same video.');
+  if (await d.itemId(key) !== details.contentId) no('Google Photos gave two different answers about it.');
   if (kind === 'moved') { // the last thing that is asked
     let video;
     try { video = await d.getVideo(record.id); } catch { no('YouTube did not answer, so the copy could not be checked.'); }

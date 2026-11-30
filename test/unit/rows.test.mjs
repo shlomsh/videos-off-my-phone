@@ -1,240 +1,372 @@
+// What each video's row says and where it is shown (ui/rows.js), from what this app recorded and what Google Photos
+// and YouTube say. The rule underneath all of it: anything not known is "not yet" or "keep it", never safe.
 import { test, expect } from 'vitest';
-import { rowState, placeOf, shownPlace, gridPicks, stepTwoWords, gate, compare, canCopy, factsFor, differs } from '../../extension/ui/rows.js';
-import { VIS, visName } from '../../extension/lib/gate.js';
-import { plainReason, plainError, isoLength, amountLine, timeLeft, sentLine } from '../../extension/ui/text.js';
+import { rowState, placeOf, shownPlace, gridPicks, stepTwoWords, gate, compare, canCopy, factsFor, differs, stopTally } from '../../extension/ui/rows.js';
 
-const good = () => ({ id: 'y', snippet: { channelId: 'UC' }, status: { uploadStatus: 'processed', privacyStatus: 'private' }, processingDetails: { processingStatus: 'succeeded' }, fileDetails: { fileSize: '100', videoStreams: [{ widthPixels: 3840, heightPixels: 2160 }] } });
-const rec = (o = {}) => ({ state: 'uploaded', id: 'y', channel: 'UC', size: 100, sha256: 'a'.repeat(64), ...o });
-const ctx = (o = {}) => ({ failed: new Map(), held: new Map(), ready: new Set(), channelId: 'UC', asked: new Set(['y']), statuses: new Map([['y', good()]]), ...o });
-const v = (record, o = {}) => ({ key: 'K', size: 100, original: true, record, ...o });
-const s = (record, o, vo) => rowState(v(record, vo), ctx(o)).s;
-
-test('every state of one video', () => {
-  expect(s(null)).toBe('lib');
-  expect(s(null, {}, { original: false })).toBe('no');
-  expect(s(null, {}, { size: undefined })).toBe('no');
-  expect(s(null, { failed: new Map([['K', 'x']]) })).toBe('fail');
-  expect(s(null, { run: new Map([['K', { text: 'waiting' }]]) })).toBe('wait');
-  expect(s(null, { run: new Map([['K', { text: 'Uploading', part: 0.5 }]]) })).toBe('up');
-  expect(s(null, { paused: true, run: new Map([['K', { text: 'Preparing' }]]) })).toBe('pause');
-  expect(s({ state: 'sending' })).toBe('cut');
-  expect(s({ state: 'uncertain' })).toBe('ask');
-  expect(s(rec())).toBe('yt');
-  expect(s(rec({ sha256: null }))).toBe('held');
-  expect(s(rec(), { held: new Map([['K', ['in a shared album (Trip)']]]) })).toBe('held');
-  expect(s(rec(), { asked: new Set() })).toBe('sent');
-  expect(s(rec({ channel: 'UX' }))).toBe('sent');
-  expect(s(rec(), { channelId: null })).toBe('sent');
-  expect(s(rec(), { statuses: new Map() })).toBe('stop');
-  const pub = good(); pub.status.privacyStatus = 'unlisted';
-  expect(s(rec(), { statuses: new Map([['y', pub]]) })).toBe('stop');
-  const slow = good(); slow.processingDetails.processingStatus = 'processing';
-  expect(s(rec(), { statuses: new Map([['y', slow]]) })).toBe('proc');
+const SHA = 'a'.repeat(64);
+/** What YouTube says about a copy that passes every check; `o` changes any part of it. */
+const yt = (o = {}) => ({
+  id: 'y', snippet: { channelId: 'UC' },
+  status: { uploadStatus: 'processed', privacyStatus: 'private', ...o.status },
+  processingDetails: { processingStatus: 'succeeded', ...o.processingDetails },
+  fileDetails: { fileSize: '100', videoStreams: [{ widthPixels: 3840, heightPixels: 2160 }], ...o.fileDetails },
+  ...o.more,
 });
-
-test('an album of an earlier version changes nothing', () => {
-  for (const o of [{}, { statuses: new Map() }, { asked: new Set() }, { held: new Map([['K', ['in a shared album (Trip)']]]) }]) {
-    expect(rowState(v(rec({ album: { key: 'A', contentId: 'c', at: 't' } })), ctx(o))).toStrictEqual(rowState(v(rec()), ctx(o)));
-  }
-});
-
-test('a video is in exactly one place, and only what passed every check is "on YouTube"', () => {
-  const ok = [{ m: 'same' }, { m: 'fine' }];
-  const at = (st, facts = ok, o = { ready: true }) => placeOf({ word: '', ax: '', s: st }, facts, o);
-  for (const st of ['lib', 'no']) expect(at(st)).toBe('choose');
-  for (const st of ['wait', 'up', 'pause']) expect(at(st)).toBe('moving');
-  for (const st of ['cut', 'fail']) expect(at(st)).toBe('lost');
-  expect(at('cut', ok, { queued: true })).toBe('moving'); // stopped by the user
-  expect(at('fail', ok, { queued: true })).toBe('lost');
-  for (const st of ['ask', 'stop']) expect(at(st)).toBe('look');
-  for (const st of ['sent', 'proc']) expect(at(st)).toBe('working');
-  expect(placeOf({ s: 'sent', word: 'On another channel', ax: '' }, ok, { ready: true })).toBe('stays');
-  expect(at('held')).toBe('stays');
-  expect(at('yt')).toBe('youtube');
-  expect(at('yt', [...ok, { m: 'none' }])).toBe('youtube'); // not checked does not hold it
-  expect(at('yt', ok, { ready: false })).toBe('working');
-  expect(at('yt', ok, { ready: true, gone: true })).toBe('working');
-  for (const st of ['yt', 'held']) expect(at(st, [...ok, { m: 'diff' }])).toBe('look'); // even when the rules passed
-  for (const st of ['lib', 'no', 'wait', 'up', 'pause', 'cut', 'fail', 'ask', 'stop', 'sent', 'proc', 'held', 'anything']) expect(at(st), st).not.toBe('youtube');
-});
-
-test('the gate gives no answer while something is unknown', () => {
-  const d = { size: 100, width: 2160, height: 3840, original: true, sharedAlbums: [] };
-  const g = (o) => gate({ record: rec(), details: d, video: good(), channelId: 'UC', ...o });
-  expect(g({})).toBe('ready');
-  expect(g({ record: rec({ album: { key: 'A' } }) })).toBe('ready');
-  expect(g({ details: null })).toBe(null);
-  const slow = good(); slow.processingDetails.processingStatus = 'processing';
-  expect(g({ video: slow })).toBe(null);
-  expect(g({ record: rec({ sha256: null }) })).toStrictEqual(['the upload was interrupted, so its bytes were not fully checked']);
-  // v58: a shared album is no reason to stay; it goes to Delete, where the question warns (the gates still need that yes).
-  expect(g({ details: { ...d, sharedAlbums: ['Trip'] } })).toBe('ready');
-  expect(g({ details: { ...d, sharedAlbums: ['Trip'] }, record: rec({ sha256: null }) })).toStrictEqual(['the upload was interrupted, so its bytes were not fully checked']);
-  expect(g({ details: { ...d, sharedAlbums: undefined } })).toStrictEqual(['shared albums unknown']);
-  expect(Array.isArray(g({ video: undefined }))).toBeTruthy();
-  expect(Array.isArray(g({ channelId: null }))).toBeTruthy();
-});
-
-test('only videos that are not on YouTube can be copied', () => {
-  for (const st of ['lib', 'cut', 'fail']) expect(canCopy(st)).toBeTruthy();
-  for (const st of ['sent', 'proc', 'yt', 'held', 'stop', 'ask', 'no', 'up', 'wait', 'pause']) expect(!canCopy(st)).toBeTruthy();
-});
-
-test('the comparison never claims what was not checked', () => {
-  const st = { s: 'yt' };
-  const m = (d, y) => Object.fromEntries(compare(v(rec()), st, d, y).map((x) => [x.name, x.m]));
-  const d = { size: 100, width: 2160, height: 3840, original: true, sharedAlbums: [] };
-  expect(m(d, good())).toStrictEqual({ Size: 'same', Picture: 'same', 'Seen by': 'fine', State: 'fine', 'Every byte': 'same' });
-  expect(m(null, good()).Picture).toBe('none');
-  expect(m(d, undefined).Size).toBe('wait');
-  expect(m({ ...d, size: 99 }, good()).Size).toBe('diff');
-  expect(compare(v(rec({ sha256: null })), st, d, good()).at(-1).m).toBe('none');
-});
-
-test('plain words', () => {
-  // No album names (v58).
-  expect(plainReason('in a shared album (Trip)')).toBe('It is in a shared album. Deleting it would take it out of that album for everyone.');
-  expect(plainReason('privacy is unlisted, not private')).toBe('It is Unlisted on YouTube, but you chose Private. Set it back to Private in YouTube Studio, then check again.');
-  expect(plainReason('privacy is public, not unlisted')).toBe('It is Public on YouTube, but you chose Unlisted. Set it back to Unlisted in YouTube Studio, then check again.');
-  for (const chosen of VIS) expect(plainReason(`privacy is unknown, not ${chosen}`)).toBe('YouTube did not say who can watch it.');
-  expect(plainReason('something new')).toBe('something new.');
-  expect(plainError('YouTube: The user has exceeded the number of videos they may upload.').title).toMatch(/all YouTube takes/);
-  // Review 0.16.0, item 7: a tab that is there but does not answer is not "no tab".
-  expect(plainError('Lost the Google Photos tab. Keep one open at photos.google.com.').title).toBe('Google Photos did not answer properly.');
-  expect(plainError('Google Photos did not answer properly. Try again in a moment.').title).toBe('Google Photos did not answer properly.'); // a tab that does not answer in 20 s (photos.js RPC_MS)
-  expect(plainError('Open photos.google.com in another tab first, then try again.').title).toMatch(/No Google Photos tab/);
-  expect(plainError('Another Videos Off My Phone page is busy. Wait for it or close it.').title).toMatch(/another tab/);
-  expect(isoLength('PT1M3S')).toBe(63000);
-  expect(isoLength('bad')).toBe(null);
-  expect(amountLine({ bytes: 60e6, total: 120e6, sent: 60e6, seconds: 20 })).toBe('60 MB of 120 MB, 3.0 MB a second, about 20 seconds left');
-});
-
-test('progress words', () => {
-  expect(timeLeft({ bytes: 60e6, total: 120e6, sent: 60e6, seconds: 20 })).toBe('About 20 seconds left.');
-  expect(timeLeft({ bytes: 0, total: 120e6, sent: 0, seconds: 0 })).toBe('');
-  expect(sentLine({ bytes: 60e6, total: 120e6, sent: 60e6, seconds: 5 })).toBe('60 MB of 120 MB, 12 MB a second');
-});
-
-// ---- who may watch it
-const yv = (privacyStatus) => { const y = good(); y.status.privacyStatus = privacyStatus; return y; };
+const rec = (o = {}) => ({ state: 'uploaded', id: 'y', channel: 'UC', size: 100, sha256: SHA, ...o });
+const ctx = (o = {}) => ({ failed: new Map(), held: new Map(), ready: new Set(), channelId: 'UC', asked: new Set(['y']), statuses: new Map([['y', yt()]]), ...o });
+const vid = (record, o = {}) => ({ key: 'K', size: 100, original: true, record, ...o });
+/** Google Photos' details of the same video. */
 const D = { size: 100, width: 2160, height: 3840, original: true, sharedAlbums: [], timestamp: Date.parse('2026-11-25T12:00:00Z'), tzOffset: 0 };
+const said = (st) => [st.s, st.word, st.at];
 
-test('a row stops only when YouTube is less private than chosen, or does not say', () => {
-  const row = (chosen, actual) => rowState(v(rec({ privacy: chosen })), ctx({ statuses: new Map([['y', yv(actual)]]) }));
-  // Less private than chosen: stop.
-  for (const [chosen, actual, chosenName, actualName] of [['private', 'unlisted', 'Private', 'Unlisted'], ['private', 'public', 'Private', 'Public'], ['unlisted', 'public', 'Unlisted', 'Public']]) {
-    const st = row(chosen, actual);
-    expect({ s: st.s, word: st.word, meta: st.meta, at: st.at, ax: st.ax }, `${chosen} ${actual}`).toStrictEqual({
-      s: 'stop', word: 'Not as you chose', meta: `It is ${actualName} on YouTube. You chose ${chosenName}.`,
-      at: 'Do not delete', ax: `Set it back to ${chosenName} in YouTube Studio, then check again.`,
-    });
-  }
-  // As private as chosen, or more: on YouTube.
-  for (const [chosen, actual, actualName] of [['private', 'private', 'Private'], ['unlisted', 'private', 'Private'], ['unlisted', 'unlisted', 'Unlisted'], ['public', 'private', 'Private'], ['public', 'unlisted', 'Unlisted'], ['public', 'public', 'Public']]) {
-    const st = row(chosen, actual);
-    expect([st.s, st.meta], `${chosen} ${actual}`).toStrictEqual(['yt', `The whole file, under 1 MB. ${actualName}. 4K (3840 × 2160).`]);
-  }
-  for (const chosen of VIS) {
-    for (const odd of [undefined, '', 'Private', 'secret']) {
-      const st = row(chosen, odd);
-      expect([st.s, st.word, st.ax], String(odd)).toStrictEqual(['stop', 'Something is wrong', 'Keep the original.']);
-      expect(st.meta).toBe('YouTube did not say who can watch it.');
-    }
-  }
-  // Records from before the choice: Private.
-  expect(s(rec(), { statuses: new Map([['y', yv('unlisted')]]) })).toBe('stop');
-  expect(rowState(v(rec()), ctx({ statuses: new Map([['y', yv('unlisted')]]) })).word).toBe('Not as you chose');
-  // Other rows name what YouTube says, not "Private".
-  const slow = yv('private'); slow.processingDetails.processingStatus = 'processing';
-  expect(rowState(v(rec({ privacy: 'public' })), ctx({ statuses: new Map([['y', slow]]) })).meta).toBe('The whole file, under 1 MB. Private.');
-  const slowU = yv('unlisted'); slowU.processingDetails.processingStatus = 'processing';
-  expect(rowState(v(rec({ privacy: 'unlisted' })), ctx({ statuses: new Map([['y', slowU]]) })).meta).toBe('The whole file, under 1 MB. Unlisted.');
-  expect(rowState(v(rec({ privacy: 'public', sha256: null })), ctx({ statuses: new Map([['y', yv('public')]]) })).meta).toBe('Public. The upload was interrupted.');
+// ---- rowState: every state of one video
+
+for (const [what, record, c, v, row] of [
+  ['in Google Photos only', null, {}, {}, ['lib', 'Not on YouTube', 'Not yet']],
+  ['not held in Original quality', null, {}, { original: false }, ['no', 'Cannot be moved', 'Keep it']],
+  ['of no known size', null, {}, { size: undefined }, ['no', 'Cannot be moved', 'Keep it']],
+  ['that failed before any record', null, { failed: new Map([['K', 'x']]) }, {}, ['fail', 'Did not upload', 'Not yet']],
+  ['that failed while half sent', { state: 'sending' }, { failed: new Map([['K', 'x']]) }, {}, ['fail', 'Did not upload', 'Not yet']],
+  ['uploaded, with an old failure still listed', rec(), { failed: new Map([['K', 'x']]) }, {}, ['yt', 'Confirmed', 'Not compared yet']],
+  ['uncertain, with an old failure still listed', { state: 'uncertain' }, { failed: new Map([['K', 'x']]) }, {}, ['ask', 'YouTube cannot say', 'Keep it']],
+  ['waiting in the queue', null, { run: new Map([['K', { text: 'waiting' }]]) }, {}, ['wait', 'Waiting to upload', 'Not yet']],
+  ['waiting while sign-in is paused', null, { paused: true, run: new Map([['K', { text: 'waiting' }]]) }, {}, ['pause', 'Waiting for sign-in', 'Not yet']],
+  ['getting ready', null, { run: new Map([['K', { text: 'Preparing' }]]) }, {}, ['up', 'Getting ready', 'Not yet']],
+  ['half uploaded', null, { run: new Map([['K', { text: 'Uploading', part: 0.505 }]]) }, {}, ['up', 'Uploading, 50%', 'Not yet']],
+  ['getting ready while sign-in is paused', null, { paused: true, run: new Map([['K', { text: 'Preparing' }]]) }, {}, ['pause', 'Waiting for sign-in', 'Not yet']],
+  ['started and not finished', { state: 'sending' }, {}, {}, ['cut', 'Started, not finished', 'Not yet']],
+  ['that YouTube cannot say about', { state: 'uncertain' }, {}, {}, ['ask', 'YouTube cannot say', 'Keep it']],
+  ['moved before, its YouTube link forgotten', rec({ forgotten: true }), {}, {}, ['again', 'Moved before', 'Keep it']],
+  ['uploaded with no YouTube id', rec({ id: undefined }), {}, {}, ['again', 'Moved before', 'Keep it']],
+  ['uploaded, nobody signed in', rec(), { channelId: null }, {}, ['sent', 'Uploaded, not confirmed now', 'Not yet']],
+  ['uploaded to another channel', rec({ channel: 'UX' }), {}, {}, ['sent', 'On another channel', 'Not yet']],
+  ['uploaded, YouTube not asked yet', rec(), { asked: new Set() }, {}, ['sent', 'Uploaded, not confirmed yet', 'Not yet']],
+  ['uploaded, YouTube did not answer', rec(), { asked: new Set(), askFailed: true }, {}, ['sent', 'Not known', 'Not yet']],
+  ['uploaded, missing on YouTube', rec(), { statuses: new Map() }, {}, ['stop', 'Missing on YouTube', 'Do not delete']],
+  ['uploaded, rejected by YouTube', rec(), { statuses: new Map([['y', yt({ status: { uploadStatus: 'rejected', rejectionReason: 'duplicate' } })]]) }, {}, ['stop', 'Something is wrong', 'Do not delete']],
+  ['uploaded, still processing', rec(), { statuses: new Map([['y', yt({ processingDetails: { processingStatus: 'processing' } })]]) }, {}, ['proc', 'Arrived, still processing', 'Not yet']],
+  ['on YouTube, never checked from start to end', rec({ sha256: null }), {}, {}, ['held', 'On YouTube, not fully checked', 'Keep it']],
+  ['on YouTube, held back by the rules', rec(), { held: new Map([['K', ['in a shared album (Trip)']]]) }, {}, ['held', 'Confirmed', 'Not yet']],
+  ['on YouTube, not compared yet', rec(), {}, {}, ['yt', 'Confirmed', 'Not compared yet']],
+  ['on YouTube, every check passed', rec(), { ready: new Set(['K']) }, {}, ['yt', 'Confirmed', 'Every check passed']],
+]) {
+  test(`a video ${what}`, () => {
+    expect(said(rowState(vid(record, v), ctx(c)))).toStrictEqual(row);
+  });
+}
+
+test('a row held back by the rules says the reason in plain words', () => {
+  expect(rowState(vid(rec()), ctx({ held: new Map([['K', ['in a shared album (Trip)']]]) })).ax).toBe('It is in a shared album. Deleting it would take it out of that album for everyone.');
 });
 
-test('"Seen by" says who can watch it; only less private, or not saying, is different', () => {
-  const seen = (chosen, actual, d = D, st = { s: 'yt' }) => compare(v(rec({ privacy: chosen })), st, d, actual === null ? undefined : yv(actual)).find((f) => f.name === 'Seen by');
-  const fact = (chosen, actual, d = D, st = { s: 'yt' }) => factsFor(v(rec({ privacy: chosen })), st, d, actual === null ? undefined : yv(actual)).find((f) => f.name === 'Seen by');
-  const who = { private: 'Only you (Private)', unlisted: 'Anyone with the link (Unlisted)', public: 'Anyone (Public)' };
-  const short = { private: 'Only you', unlisted: 'Anyone with the link', public: 'Anyone' };
-  for (const chosen of VIS) {
-    for (const actual of VIS) {
-      const way = actual === chosen ? 'same' : VIS.indexOf(actual) < VIS.indexOf(chosen) ? 'more' : 'less';
-      const m = way === 'less' ? 'diff' : way === 'more' ? 'more' : chosen === 'private' ? 'fine' : 'asyou';
-      const f = seen(chosen, actual);
-      expect([f.b, f.m], `${chosen} ${actual}`).toStrictEqual([who[actual], m]);
-      const g = fact(chosen, actual);
-      expect([g.b, g.m], `${chosen} ${actual}`).toStrictEqual([short[actual], m]);
-      // A shared album still says so, unless YouTube is less private than chosen.
-      expect(seen(chosen, actual, { ...D, sharedAlbums: ['Trip'] }).m).toBe(way === 'less' ? 'diff' : 'shared');
-      expect(seen(chosen, actual, null).m).toBe(way === 'less' ? 'diff' : 'none');
-      // Placing it: only 'diff' holds it back from step 3.
-      const facts = factsFor(v(rec({ privacy: chosen })), { s: 'yt' }, D, yv(actual));
-      expect(differs(facts).map((x) => x.name), `${chosen} ${actual}`).toStrictEqual(way === 'less' ? ['Seen by'] : []);
-      expect(placeOf({ s: 'yt', word: '', ax: '' }, facts, { ready: true }), `${chosen} ${actual}`).toBe(way === 'less' ? 'look' : 'youtube');
-    }
-    for (const odd of [undefined, '', 'Private']) {
-      const f = seen(chosen, odd);
-      expect(f.m, String(odd)).toBe('diff');
-      expect(fact(chosen, odd).b).toBe('Not known');
-    }
-    expect(seen(chosen, 'secret').b).toBe('secret');
-    expect(seen(chosen, null).m).toBe('wait');
-  }
-  // 'more' and 'asyou' are not differences anywhere.
-  for (const m of ['more', 'asyou']) {
-    expect(differs([{ m }])).toStrictEqual([]);
-    expect(placeOf({ s: 'yt', word: '', ax: '' }, [{ m: 'same' }, { m }], { ready: true })).toBe('youtube');
-  }
-  // Before the choice existed: Private.
-  expect([seen(undefined, 'private').m, seen(undefined, 'unlisted').m]).toStrictEqual(['fine', 'diff']);
+test('the album of an earlier version changes nothing in a row', () => {
+  expect(rowState(vid(rec({ album: { key: 'A', contentId: 'c', at: 't' } })), ctx())).toStrictEqual(rowState(vid(rec()), ctx()));
 });
 
-test('the gate in rows lets an Unlisted or Public copy through as chosen', () => {
-  for (const chosen of VIS) {
-    for (const actual of VIS) {
-      const less = VIS.indexOf(actual) > VIS.indexOf(chosen);
-      expect(gate({ record: rec({ privacy: chosen }), details: D, video: yv(actual), channelId: 'UC' })).toStrictEqual(less ? [`privacy is ${actual}, not ${chosen}`] : 'ready');
-    }
-  }
-});
+// ---- rowState: who may watch it
 
-test('after Stop, a video still ticked and queued waits in Move to YouTube, never in Choose', () => {
-  const o = { queued: true, ticked: true, running: false, marked: false };
-  expect(shownPlace('choose', o)).toBe('moving');
-  // Not queued, not ticked, in the queue that runs now, or sent to Delete: as placeOf says.
-  expect(shownPlace('choose', { ...o, queued: false })).toBe('choose');
-  expect(shownPlace('choose', { ...o, ticked: false })).toBe('choose');
-  expect(shownPlace('choose', { ...o, running: true })).toBe('choose');
-  expect(shownPlace('choose', { ...o, marked: true })).toBe('choose');
-  // Only Choose changes.
-  for (const p of ['moving', 'lost', 'working', 'look', 'stays', 'youtube']) expect(shownPlace(p, o)).toBe(p);
-});
+for (const [chosen, actual, row] of [
+  ['private', 'private', { s: 'yt', meta: 'The whole file, under 1 MB. Private. 4K (3840 × 2160).' }],
+  ['private', 'unlisted', { s: 'stop', word: 'Not as you chose', meta: 'It is Unlisted on YouTube. You chose Private.', ax: 'Set it back to Private in YouTube Studio, then check again.' }],
+  ['private', 'public', { s: 'stop', word: 'Not as you chose', meta: 'It is Public on YouTube. You chose Private.', ax: 'Set it back to Private in YouTube Studio, then check again.' }],
+  ['unlisted', 'private', { s: 'yt', meta: 'The whole file, under 1 MB. Private. 4K (3840 × 2160).' }],
+  ['unlisted', 'unlisted', { s: 'yt', meta: 'The whole file, under 1 MB. Unlisted. 4K (3840 × 2160).' }],
+  ['unlisted', 'public', { s: 'stop', word: 'Not as you chose', meta: 'It is Public on YouTube. You chose Unlisted.', ax: 'Set it back to Unlisted in YouTube Studio, then check again.' }],
+  ['public', 'private', { s: 'yt', meta: 'The whole file, under 1 MB. Private. 4K (3840 × 2160).' }],
+  ['public', 'unlisted', { s: 'yt', meta: 'The whole file, under 1 MB. Unlisted. 4K (3840 × 2160).' }],
+  ['public', 'public', { s: 'yt', meta: 'The whole file, under 1 MB. Public. 4K (3840 × 2160).' }],
+  [undefined, 'unlisted', { s: 'stop', word: 'Not as you chose', meta: 'It is Unlisted on YouTube. You chose Private.', ax: 'Set it back to Private in YouTube Studio, then check again.' }],
+]) {
+  test(`a row for chosen ${chosen}, ${actual} on YouTube`, () => {
+    const st = rowState(vid(rec({ privacy: chosen })), ctx({ statuses: new Map([['y', yt({ status: { privacyStatus: actual } })]]) }));
+    expect(Object.fromEntries(Object.keys(row).map((k) => [k, st[k]]))).toStrictEqual(row);
+  });
+}
 
-test('Send and Move in Choose count the same ticks', () => {
-  const row = (key, p, s, record = null) => ({ v: { key, record }, st: { s }, p });
+for (const odd of [undefined, '', 'Private', 'secret']) {
+  test(`a row stops when YouTube says ${JSON.stringify(odd)} about who may watch`, () => {
+    const st = rowState(vid(rec({ privacy: 'unlisted' })), ctx({ statuses: new Map([['y', yt({ status: { privacyStatus: odd } })]]) }));
+    expect([st.s, st.word, st.meta, st.ax]).toStrictEqual(['stop', 'Something is wrong', 'YouTube did not say who can watch it.', 'Keep the original.']);
+  });
+}
+
+for (const [what, record, video, meta] of [
+  ['still processing, as Private', rec({ privacy: 'public' }), yt({ status: { privacyStatus: 'private' }, processingDetails: { processingStatus: 'processing' } }), 'The whole file, under 1 MB. Private.'],
+  ['still processing, as Unlisted', rec({ privacy: 'unlisted' }), yt({ status: { privacyStatus: 'unlisted' }, processingDetails: { processingStatus: 'processing' } }), 'The whole file, under 1 MB. Unlisted.'],
+  ['never checked from start to end, as Public', rec({ privacy: 'public', sha256: null }), yt({ status: { privacyStatus: 'public' } }), 'Public. The upload was interrupted.'],
+]) {
+  test(`a row ${what} names what YouTube says`, () => {
+    expect(rowState(vid(record), ctx({ statuses: new Map([['y', video]]) })).meta).toBe(meta);
+  });
+}
+
+// ---- canCopy: only what is not on YouTube
+
+for (const [s, can, words] of [
+  ['lib', true, 'can'], ['cut', true, 'can'], ['fail', true, 'can'],
+  ['sent', false, 'cannot'], ['proc', false, 'cannot'], ['yt', false, 'cannot'], ['held', false, 'cannot'], ['stop', false, 'cannot'],
+  ['ask', false, 'cannot'], ['no', false, 'cannot'], ['up', false, 'cannot'], ['wait', false, 'cannot'], ['pause', false, 'cannot'], ['again', false, 'cannot'],
+]) {
+  test(`a video in state ${s} ${words} be copied`, () => {
+    expect(canCopy(s)).toBe(can);
+  });
+}
+
+// ---- placeOf: one place each, and only what passed every check is on YouTube
+
+const OK = [{ m: 'same' }, { m: 'fine' }];
+for (const [s, word, facts, o, place] of [
+  ['lib', '', OK, { ready: true }, 'choose'],
+  ['no', '', OK, { ready: true }, 'choose'],
+  ['wait', '', OK, { ready: true }, 'moving'],
+  ['up', '', OK, { ready: true }, 'moving'],
+  ['pause', '', OK, { ready: true }, 'moving'],
+  ['fail', '', OK, { ready: true }, 'lost'],
+  ['fail', '', OK, { ready: true, queued: true }, 'lost'],
+  ['cut', '', OK, { ready: true }, 'lost'],
+  ['cut', '', OK, { ready: true, queued: true }, 'moving'],
+  ['again', 'Moved before', OK, { ready: true }, 'stays'],
+  ['ask', '', OK, { ready: true }, 'look'],
+  ['stop', '', OK, { ready: true }, 'look'],
+  ['proc', '', OK, { ready: true }, 'working'],
+  ['sent', 'Uploaded, not confirmed yet', OK, { ready: true }, 'working'],
+  ['sent', 'On another channel', OK, { ready: true }, 'stays'],
+  ['held', '', OK, { ready: true }, 'stays'],
+  ['held', '', [...OK, { m: 'diff' }], { ready: true }, 'look'],
+  ['yt', '', OK, { ready: true }, 'youtube'],
+  ['yt', '', [...OK, { m: 'none' }], { ready: true }, 'youtube'],
+  ['yt', '', [...OK, { m: 'more' }, { m: 'asyou' }], { ready: true }, 'youtube'],
+  ['yt', '', [...OK, { m: 'diff' }], { ready: true }, 'look'],
+  ['yt', '', OK, { ready: false }, 'working'],
+  ['yt', '', OK, {}, 'working'],
+  ['yt', '', OK, { ready: true, gone: true }, 'working'],
+  ['anything new', '', OK, { ready: true }, 'working'],
+]) {
+  test(`a video in state ${s} (word "${word}") with facts ${facts.map((f) => f.m).join(',')} and ${JSON.stringify(o)} is in ${place}`, () => {
+    expect(placeOf({ s, word, ax: '' }, facts, o)).toBe(place);
+  });
+}
+
+// ---- shownPlace: after Stop, one still ticked and queued waits in Move to YouTube
+
+for (const [o, place] of [
+  [{ queued: true, ticked: true, running: false, marked: false }, 'moving'],
+  [{ queued: false, ticked: true, running: false, marked: false }, 'choose'],
+  [{ queued: true, ticked: false, running: false, marked: false }, 'choose'],
+  [{ queued: true, ticked: true, running: true, marked: false }, 'choose'],
+  [{ queued: true, ticked: true, running: false, marked: true }, 'choose'],
+]) {
+  test(`a video placed in Choose and ${JSON.stringify(o)} is shown in ${place}`, () => {
+    expect(shownPlace('choose', o)).toBe(place);
+  });
+}
+
+for (const p of ['moving', 'lost', 'working', 'look', 'stays', 'youtube']) {
+  test(`a video placed in ${p} is shown there, queued and ticked or not`, () => {
+    expect(shownPlace(p, { queued: true, ticked: true, running: false, marked: false })).toBe(p);
+  });
+}
+
+// ---- stepTwoWords: a faded tile in Choose says where the video is in step 2
+
+for (const [p, st, words] of [
+  ['moving', { s: 'up', word: '' }, 'Going to YouTube'],
+  ['working', { s: 'proc', word: '' }, 'Going to YouTube'],
+  ['look', { s: 'stop', word: 'Missing on YouTube' }, 'Needs a look'],
+  ['lost', { s: 'cut', word: '' }, 'Needs a look'],
+  ['stays', { s: 'held', word: 'On YouTube, not fully checked' }, 'Stays in Google Photos'],
+  ['stays', { s: 'again', word: 'Moved before' }, ''],
+  ['stays', { s: 'sent', word: 'On another channel' }, ''],
+  ['choose', { s: 'lib', word: '' }, ''],
+  ['youtube', { s: 'yt', word: '' }, ''],
+]) {
+  test(`a faded tile for one in ${p} (${st.s}) says "${words}"`, () => {
+    expect(stepTwoWords(p, st)).toBe(words);
+  });
+}
+
+// ---- gridPicks: Move and Send count the same ticks
+
+const tile = (key, p, s, record = null) => ({ v: { key, record }, st: { s }, p });
+test('Move and Send in Choose take only ticked tiles that can be copied and are not sent to Delete', () => {
   const rows = [
-    row('a', 'choose', 'lib'), row('b', 'choose', 'lib'), row('c', 'choose', 'no'), // c cannot be moved
-    row('w', 'moving', 'lib'), // waits to continue after Stop: a faded tile
-    row('cut', 'moving', 'cut', { state: 'sending' }), // half-sent, queued: a faded tile
-    row('lost', 'lost', 'cut', { state: 'sending' }),
-    row('d', 'choose', 'lib'), // sent to Delete
+    tile('a', 'choose', 'lib'), tile('b', 'choose', 'lib'),
+    tile('c', 'choose', 'no'), // cannot be moved
+    tile('w', 'moving', 'lib'), // waits to continue after Stop
+    tile('cut', 'moving', 'cut', { state: 'sending' }),
+    tile('lost', 'lost', 'cut', { state: 'sending' }),
+    tile('d', 'choose', 'lib'), // sent to Delete
+    tile('e', 'choose', 'lib'), // not ticked
   ];
-  const sel = new Set(['a', 'b', 'c', 'w', 'cut', 'lost', 'd']);
-  const { move, send } = gridPicks(rows, sel, (x) => x.v.key === 'd');
-  expect(move.map((x) => x.v.key)).toStrictEqual(['a', 'b']);
-  expect(send.map((x) => x.v.key)).toStrictEqual(['a', 'b']);
-  expect(gridPicks(rows, new Set(['w', 'cut']))).toStrictEqual({ move: [], send: [] });
+  const { move, send } = gridPicks(rows, new Set(['a', 'b', 'c', 'w', 'cut', 'lost', 'd']), (x) => x.v.key === 'd');
+  expect([move.map((x) => x.v.key), send.map((x) => x.v.key)]).toStrictEqual([['a', 'b'], ['a', 'b']]);
 });
 
-test('a faded tile in Choose says where the video is in step 2 (v52)', () => {
-  for (const p of ['moving', 'working']) expect(stepTwoWords(p, { s: 'proc', word: '' })).toBe('Going to YouTube');
-  expect(stepTwoWords('look', { s: 'stop', word: 'Missing on YouTube' })).toBe('Needs a look');
-  expect(stepTwoWords('lost', { s: 'cut', word: '' })).toBe('Needs a look');
-  expect(stepTwoWords('stays', { s: 'yt', word: 'Not fully checked' })).toBe('Stays in Google Photos');
-  // Moved before, or on another channel: not shown in Choose, as before.
-  expect(stepTwoWords('stays', { s: 'again', word: 'Moved before' })).toBe('');
-  expect(stepTwoWords('stays', { s: 'sent', word: 'On another channel' })).toBe('');
-  expect(stepTwoWords('choose', { s: 'lib' })).toBe('');
-  expect(stepTwoWords('youtube', { s: 'yt' })).toBe('');
+test('Send never takes a tile with an upload record, even in Choose', () => {
+  const { move, send } = gridPicks([tile('a', 'choose', 'lib'), tile('f', 'choose', 'fail', { state: 'sending' })], new Set(['a', 'f']));
+  expect([move.map((x) => x.v.key), send.map((x) => x.v.key)]).toStrictEqual([['a', 'f'], ['a']]);
 });
+
+test('nothing is picked when only faded tiles are ticked', () => {
+  expect(gridPicks([tile('w', 'moving', 'lib'), tile('cut', 'moving', 'cut', { state: 'sending' })], new Set(['w', 'cut']))).toStrictEqual({ move: [], send: [] });
+});
+
+// ---- gate (rows): no answer while something is unknown
+
+for (const [what, o, answer] of [
+  ['every check passes', {}, 'ready'],
+  ['the record has an album of an earlier version', { record: rec({ album: { key: 'A' } }) }, 'ready'],
+  ['it is in a shared album (the yes is asked in Delete)', { details: { ...D, sharedAlbums: ['Trip'] } }, 'ready'],
+  ['Google Photos has not answered', { details: null }, null],
+  ['YouTube is still processing', { video: yt({ processingDetails: { processingStatus: 'processing' } }) }, null],
+  ['YouTube has not reported the picture yet', { video: yt({ fileDetails: { videoStreams: undefined } }) }, null],
+  ['YouTube has reported neither size nor picture', { video: yt({ fileDetails: { fileSize: undefined, videoStreams: [] } }) }, null],
+  ['the upload was interrupted', { record: rec({ sha256: null }) }, ['the upload was interrupted, so its bytes were not fully checked']],
+  ['it was interrupted and is in a shared album', { details: { ...D, sharedAlbums: ['Trip'] }, record: rec({ sha256: null }) }, ['the upload was interrupted, so its bytes were not fully checked']],
+  ['its albums are not known', { details: { ...D, sharedAlbums: undefined } }, ['shared albums unknown']],
+  ['YouTube does not list it', { video: undefined }, ['not found on YouTube']],
+  ['nobody is signed in', { channelId: null }, ['not on the signed-in channel']],
+  ['Google Photos gave no picture size', { details: { ...D, width: undefined } }, ['resolution at YouTube not confirmed']],
+  ['YouTube reports fewer bytes and no picture yet', { video: yt({ fileDetails: { fileSize: '99', videoStreams: undefined } }) }, ['size at YouTube not confirmed', 'resolution at YouTube not confirmed']],
+  ['YouTube reports a smaller picture', { video: yt({ fileDetails: { videoStreams: [{ widthPixels: 1920, heightPixels: 1080 }] } }) }, ['resolution at YouTube not confirmed']],
+  ['the picture is not reported and the size differs', { details: { ...D, size: 101 }, video: yt({ fileDetails: { videoStreams: undefined } }) }, ['the Google Photos file changed since the upload', 'size at YouTube not confirmed', 'resolution at YouTube not confirmed']],
+  ['it is less private than chosen', { video: yt({ status: { privacyStatus: 'unlisted' } }) }, ['privacy is unlisted, not private']],
+]) {
+  test(`the gate in rows when ${what}`, () => {
+    expect(gate({ record: rec(), details: D, video: yt(), channelId: 'UC', ...o })).toStrictEqual(answer);
+  });
+}
+
+// ---- compare and factsFor: never claim what was not checked
+
+const by = (facts, name) => facts.find((f) => f.name === name);
+test('a copy that passes every check compares the same or fine on every line', () => {
+  expect(compare(vid(rec()), { s: 'yt' }, D, yt()).map((f) => [f.name, f.m])).toStrictEqual([['Size', 'same'], ['Picture', 'same'], ['Seen by', 'fine'], ['State', 'fine'], ['Every byte', 'same']]);
+});
+
+for (const [what, record, d, video, name, fact] of [
+  ['Google Photos gave nothing', rec(), null, yt(), 'Picture', { a: 'Not checked', m: 'none' }],
+  ['YouTube has not answered', rec(), D, undefined, 'Size', { b: 'Not reported yet', m: 'wait' }],
+  ['the sizes differ', rec(), { ...D, size: 99 }, yt(), 'Size', { a: '99 bytes', b: '100 bytes', m: 'diff' }],
+  ['the upload was interrupted', rec({ sha256: null }), D, yt(), 'Every byte', { a: 'Not checked', b: 'The upload was interrupted', m: 'none' }],
+  ['Google Photos does not hold the Original', rec(), { ...D, original: false }, yt(), 'State', { a: 'Not Original quality', m: 'diff' }],
+]) {
+  test(`compare says so when ${what}`, () => {
+    const f = by(compare(vid(record), { s: 'yt' }, d, video), name);
+    expect(Object.fromEntries(Object.keys(fact).map((k) => [k, f[k]]))).toStrictEqual(fact);
+  });
+}
+
+for (const [chosen, actual, m, longB, shortB, differ, place] of [
+  ['private', 'private', 'fine', 'Only you (Private)', 'Only you', [], 'youtube'],
+  ['private', 'unlisted', 'diff', 'Anyone with the link (Unlisted)', 'Anyone with the link', ['Seen by'], 'look'],
+  ['private', 'public', 'diff', 'Anyone (Public)', 'Anyone', ['Seen by'], 'look'],
+  ['unlisted', 'private', 'more', 'Only you (Private)', 'Only you', [], 'youtube'],
+  ['unlisted', 'unlisted', 'asyou', 'Anyone with the link (Unlisted)', 'Anyone with the link', [], 'youtube'],
+  ['unlisted', 'public', 'diff', 'Anyone (Public)', 'Anyone', ['Seen by'], 'look'],
+  ['public', 'private', 'more', 'Only you (Private)', 'Only you', [], 'youtube'],
+  ['public', 'unlisted', 'more', 'Anyone with the link (Unlisted)', 'Anyone with the link', [], 'youtube'],
+  ['public', 'public', 'asyou', 'Anyone (Public)', 'Anyone', [], 'youtube'],
+  [undefined, 'private', 'fine', 'Only you (Private)', 'Only you', [], 'youtube'],
+  [undefined, 'unlisted', 'diff', 'Anyone with the link (Unlisted)', 'Anyone with the link', ['Seen by'], 'look'],
+]) {
+  test(`"Seen by" for chosen ${chosen}, ${actual} on YouTube is ${m}, said as "${shortB}"`, () => {
+    const v = vid(rec({ privacy: chosen }));
+    const video = yt({ status: { privacyStatus: actual } });
+    const long = by(compare(v, { s: 'yt' }, D, video), 'Seen by');
+    expect([long.m, long.b, by(factsFor(v, { s: 'yt' }, D, video), 'Seen by').b]).toStrictEqual([m, longB, shortB]);
+  });
+  test(`a copy chosen ${chosen}, ${actual} on YouTube, differs in ${JSON.stringify(differ)} and is placed in ${place}`, () => {
+    const facts = factsFor(vid(rec({ privacy: chosen })), { s: 'yt' }, D, yt({ status: { privacyStatus: actual } }));
+    expect([differs(facts).map((f) => f.name), placeOf({ s: 'yt', word: '', ax: '' }, facts, { ready: true })]).toStrictEqual([differ, place]);
+  });
+}
+
+for (const [chosen, actual, where, d, m] of [
+  ['private', 'private', 'in a shared album', { ...D, sharedAlbums: ['Trip'] }, 'shared'],
+  ['public', 'unlisted', 'in a shared album', { ...D, sharedAlbums: ['Trip'] }, 'shared'],
+  ['private', 'unlisted', 'in a shared album', { ...D, sharedAlbums: ['Trip'] }, 'diff'],
+  ['unlisted', 'unlisted', 'Google Photos not asked', null, 'none'],
+  ['unlisted', 'public', 'Google Photos not asked', null, 'diff'],
+]) {
+  test(`"Seen by" for chosen ${chosen}, ${actual} on YouTube, ${where}, is ${m}`, () => {
+    expect(by(compare(vid(rec({ privacy: chosen })), { s: 'yt' }, d, yt({ status: { privacyStatus: actual } })), 'Seen by').m).toBe(m);
+  });
+}
+
+for (const [odd, longB, shortB] of [[undefined, 'Not reported yet', 'Not known'], ['', 'Not reported yet', 'Not known'], ['Private', 'Private', 'Not known'], ['secret', 'secret', 'Not known']]) {
+  test(`"Seen by" is different when YouTube says ${JSON.stringify(odd)}`, () => {
+    const v = vid(rec({ privacy: 'unlisted' }));
+    const video = yt({ status: { privacyStatus: odd } });
+    const long = by(compare(v, { s: 'yt' }, D, video), 'Seen by');
+    expect([long.m, long.b, by(factsFor(v, { s: 'yt' }, D, video), 'Seen by').b]).toStrictEqual(['diff', longB, shortB]);
+  });
+}
+
+test('"Seen by" waits while YouTube has not answered', () => {
+  expect(by(compare(vid(rec()), { s: 'yt' }, D, undefined), 'Seen by').m).toBe('wait');
+});
+
+for (const [own, iso, m] of [
+  [5000, 'PT5S', 'same'],
+  [6500, 'PT5S', 'same'],
+  [6501, 'PT5S', 'diff'],
+  [5000, 'PT7S', 'diff'],
+  [0, 'PT5S', 'none'],
+  [5000, undefined, 'wait'],
+]) {
+  test(`Length: ${own} ms in Google Photos and ${iso} on YouTube is ${m}`, () => {
+    const video = yt({ more: { contentDetails: { duration: iso } } });
+    expect(by(factsFor(vid(rec(), { duration: own }), { s: 'yt' }, D, video), 'Length').m).toBe(m);
+  });
+}
+
+for (const [recorded, photos, d, m] of [
+  ['2026-11-25T12:00:00Z', '25 Nov', D, 'same'],
+  ['2026-11-24T12:00:00Z', '25 Nov', D, 'diff'],
+  ['2026-11-25T12:00:00Z', 'nothing', null, 'none'],
+  [undefined, '25 Nov', D, 'wait'],
+]) {
+  test(`Recorded: YouTube's ${recorded} against Google Photos' ${photos} is ${m}`, () => {
+    const video = yt({ more: { recordingDetails: { recordingDate: recorded } } });
+    expect(by(factsFor(vid(rec()), { s: 'yt' }, d, video), 'Recorded').m).toBe(m);
+  });
+}
+
+for (const [s, record, size] of [
+  ['lib', null, { b: 'Waiting', m: 'wait' }],
+  ['up', null, { b: 'Waiting', m: 'wait' }],
+  ['cut', { state: 'sending' }, { b: 'Not there', m: 'nothere' }],
+  ['fail', null, { b: 'Not there', m: 'nothere' }],
+  ['ask', { state: 'uncertain' }, { b: 'Not known', m: 'unknown' }],
+  ['sent', rec(), { b: 'Waiting', m: 'wait' }],
+]) {
+  test(`with nothing from YouTube, a video in state ${s} says "${size.b}" for its size there`, () => {
+    const f = by(factsFor(vid(record), { s }, D, undefined), 'Size');
+    expect({ b: f.b, m: f.m }).toStrictEqual(size);
+  });
+}
+
+test('only a "diff" fact counts as a difference', () => {
+  expect(differs([{ name: 'a', m: 'same' }, { name: 'b', m: 'diff' }, { name: 'c', m: 'none' }, { name: 'd', m: 'more' }, { name: 'e', m: 'asyou' }, { name: 'f', m: 'wait' }, { name: 'g', m: 'diff' }]).map((f) => f.name)).toStrictEqual(['b', 'g']);
+});
+
+// ---- stopTally: how far the videos moved together got before Stop
+
+const SIZES = new Map([['a', { size: 400, half: true }], ['b', { size: 100, up: true }], ['c', { size: 100, half: true }], ['d', { size: 400 }]]);
+const of = (k) => SIZES.get(k);
+for (const [what, keys, parts, tally] of [
+  ['two half sent', ['a', 'b', 'c', 'd'], [{ key: 'a', bytes: 200 }, { key: 'c', bytes: 50 }], { up: 1, total: 4, pct: 35 }],
+  ['one part given alone', ['a', 'b', 'c', 'd'], { key: 'a', bytes: 200 }, { up: 1, total: 4, pct: 30 }],
+  ['no parts', ['a', 'b', 'c', 'd'], null, { up: 1, total: 4, pct: 10 }],
+  ['a part of one that is not half sent', ['a', 'b', 'c', 'd'], [{ key: 'd', bytes: 400 }], { up: 1, total: 4, pct: 10 }],
+  ['a part above its size', ['c'], [{ key: 'c', bytes: 999 }], { up: 0, total: 1, pct: 100 }],
+  ['a part above its size, among others', ['c', 'd'], [{ key: 'c', bytes: 999 }], { up: 0, total: 2, pct: 20 }],
+  ['a part below zero', ['c'], [{ key: 'c', bytes: -50 }], { up: 0, total: 1, pct: 0 }],
+  ['a key given twice', ['b', 'd', 'b'], null, { up: 1, total: 2, pct: 20 }],
+  ['an unknown key', ['x'], null, { up: 0, total: 1, pct: 0 }],
+]) {
+  test(`the stopped tally with ${what}`, () => {
+    expect(stopTally(keys, of, parts)).toStrictEqual(tally);
+  });
+}

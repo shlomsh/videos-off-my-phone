@@ -55,7 +55,7 @@ async function keep(t) {
   token = t;
   boundChannel = t.channel.id;
   await chrome.storage.session.set({ token: t });
-  await chrome.storage.local.set({ channel: t.channel });
+  await chrome.storage.local.set({ channel: t.channel, channelAt: new Date().toISOString() }); // channelAt: the 30-day rule (records.js)
 }
 const fresh = (t) => !!t && t.expires - Date.now() > 5 * 60_000;
 
@@ -121,7 +121,7 @@ export async function signOut() {
   token = null;
   boundChannel = null;
   await chrome.storage.session.remove('token');
-  await chrome.storage.local.remove('channel');
+  await chrome.storage.local.remove(['channel', 'channelAt']);
 }
 
 const REVOKE = 'https://oauth2.googleapis.com/revoke';

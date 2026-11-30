@@ -1,6 +1,6 @@
 import { confirmation, unsafeReasons, visibility, visName, visWho } from '../lib/gate.js';
 import { recordingDate } from '../lib/youtube.js';
-import { gb, length, day, isoLength, picture4k, plainReason } from './text.js';
+import { gb, length, day, isoLength, picture4k, plainReason, READY } from './text.js';
 
 /**
  * What one row says. `s` is the state: which group it belongs to.
@@ -71,7 +71,8 @@ export function rowState(v, c) {
 export const canCopy = (s) => ['lib', 'cut', 'fail'].includes(s);
 /**
  * Side-by-side facts. `m` is same, wait, fine, diff or none (not checked); for 'Seen by' also
- * shared, more (YouTube made it more private than chosen) or asyou (as chosen, not Private).
+ * shared, more (YouTube made it more private than chosen) or asyou (as chosen, not Private); a copy found
+ * again, whose choice was forgotten, is fine.
  * Only diff counts as different.
  */
 export function compare(v, st, details, video) {
@@ -95,7 +96,7 @@ export function compare(v, st, details, video) {
   add('Seen by', details ? (details.sharedAlbums?.length ? `You, and the shared album “${details.sharedAlbums.join('”, “')}”` : 'You, as far as Google Photos says') : null,
     vis.actual ? `${visWho(vis.actual)} (${visName(vis.actual)})` : raw ? String(raw) : null,
     !video ? 'wait' : vis.way === 'less' || vis.way === 'unknown' ? 'diff' : !details ? 'none' : details.sharedAlbums?.length ? 'shared'
-      : vis.way === 'more' ? 'more' : vis.chosen !== 'private' ? 'asyou' : 'fine');
+      : vis.way === 'more' ? 'more' : vis.found || vis.chosen === 'private' ? 'fine' : 'asyou');
   add('State', details ? (details.original ? 'Original quality' : 'Not Original quality') : null,
     pending ? (video ? 'Still processing' : null) : 'Processing finished', pending ? 'wait' : !details ? 'none' : details.original ? 'fine' : 'diff');
   const whole = /^[0-9a-f]{64}$/.test(r?.sha256 ?? '');
@@ -143,7 +144,12 @@ export const differs = (facts) => facts.filter((f) => f.m === 'diff');
 export function gate({ record, details, video, channelId }) {
   if (!details) return null;
   const why = unsafeReasons({ record, details, video, channelId, sharedOk: true });
-  return !why.length ? 'ready' : why.some((w) => /still processing/.test(w)) ? null : why;
+  // Size or resolution not reported yet, and nothing else: YouTube is still at it, asked again (review 0.16.0, item 13).
+  // Only ever "not yet" instead of "stays", never closer to Delete.
+  // Only what YouTube has not reported counts: a size or picture Google Photos did not give still holds it back.
+  const fd = video?.fileDetails;
+  const unreported = why.every((w) => (/^size at YouTube not confirmed/.test(w) && !Number(fd?.fileSize)) || (/^resolution at YouTube not confirmed/.test(w) && !(fd?.videoStreams?.[0]?.widthPixels > 0)));
+  return !why.length ? 'ready' : why.some((w) => /still processing/.test(w)) || unreported ? null : why;
 }
 
 /**
@@ -175,20 +181,22 @@ export function placeOf(st, facts, o = {}) {
 /**
  * Where a video is shown: as placeOf says, except that after Stop a video still ticked and queued
  * waits to continue in Move to YouTube. It is then never in Choose: no tick there, no Send to Delete,
- * no player. o: { queued, ticked, running (in the queue that runs now), marked (sent to Delete) }
+ * no player. A video sent to Move to YouTube and not started yet is 'ready' (0.16.0): it waits in step 2 for the yes there.
+ * o: { queued, ticked, running (in the queue that runs now), marked (sent to Delete), going (sent to Move to YouTube) }
  */
 /**
  * The words on a faded tile in Choose for a video already in step 2, by its state there (canvas v52):
  * on its way or with YouTube, it needs a look, or it stays. Empty for what Choose does not show.
  */
 export function stepTwoWords(p, st) {
+  if (p === 'ready') return READY.faded; // 0.16.0: waits in step 2 for the yes there
   if (['moving', 'working'].includes(p)) return 'Going to YouTube';
   if (['look', 'lost'].includes(p)) return 'Needs a look';
   if (p === 'stays' && st?.s !== 'again' && !/another channel/i.test(st?.word ?? '')) return 'Stays in Google Photos'; // not fully checked, or another held reason
   return '';
 }
 
-export const shownPlace = (p, o = {}) => (p === 'choose' && o.queued && o.ticked && !o.running && !o.marked ? 'moving' : p);
+export const shownPlace = (p, o = {}) => (p !== 'choose' || o.marked ? p : o.queued && o.ticked && !o.running ? 'moving' : o.going && !o.running ? 'ready' : p);
 
 /**
  * What the two buttons in Choose take: the ticked videos shown as tiles that can be ticked.
