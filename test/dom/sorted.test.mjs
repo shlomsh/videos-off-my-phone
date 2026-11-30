@@ -76,8 +76,8 @@ test('step 3 names the shared album under the tile of the video in it', async ()
   $('[data-f=step-3]').click();
   await until(() => $('#view ul[data-key=dgrid]')?.textContent.includes('Family'));
   expect(caps('ul[data-key=dgrid]')).toEqual([
-    '900 MBNo YouTube copyIn the shared album “Family”. Deleting this video takes it out of the album for everyone.',
-    '600 MBNo YouTube copy',
+    '900 MBNo copy, your choiceIn the shared album “Family”. Deleting this video takes it out of the album for everyone.',
+    '600 MBNo copy, your choice',
   ]);
 });
 

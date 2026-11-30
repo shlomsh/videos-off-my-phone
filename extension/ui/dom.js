@@ -1,4 +1,6 @@
 // Small helpers to build the page. Text always goes in as text, never as HTML.
+import { NOCOPY } from './text.js';
+
 const SVG = 'http://www.w3.org/2000/svg';
 const PATHS = {
   lib: 'M4 5h16v14H4z M4 16l5-5 4 4 3-3 4 4',
@@ -8,6 +10,7 @@ const PATHS = {
   safe: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z M8.5 12l2.5 2.5 4.5-5',
   album: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z',
   stop: 'M8 3h8l5 5v8l-5 5H8l-5-5V8z M8 12h8',
+  skip: 'M3.5 17C5 8.5 16 7 19.5 14.5 M19.5 14.5l.6-4.4 M19.5 14.5l-4.3-1.1 M11.5 15.5v5', // no copy, by choice (0.16.1): an arrow over a bar
   held: 'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M3 19c0-3 2.5-5 6-5s6 2 6 5 M16 5.5a3 3 0 0 1 0 5.5 M17.5 14c2 .5 3.5 2.3 3.5 5',
   ask: 'M12 2.5l9.5 9.5-9.5 9.5L2.5 12z M10 10a2 2 0 1 1 3 1.7c-.7.4-1 .8-1 1.8 M12 16.4v.1',
   pause: 'M8.5 5v14 M15.5 5v14',
@@ -113,7 +116,7 @@ export function askDeleteMany(title, list, text, yes = 'Delete') {
     const many = list.length > 1;
     const rows = many
       ? h('ul', { class: 'many3', tabindex: '0', 'aria-labelledby': 'dlg-title', 'data-f': 'dlg-list' }, list.map(({ pic, name, size, safe = false, shared = false, pub = false, albumName = null }) => h('li', { title: name },
-        h('span', { class: 'pt4' }, pic), h('span', { class: 'stack g2' }, h('span', { class: 'l1' }, h('b', null, size), h('span', { class: `line1 ${safe ? 'c-safe' : 'c-stop'}` }, icon(safe ? 'check' : 'stop', 16), safe ? 'On YouTube' : 'No YouTube copy')),
+        h('span', { class: 'pt4' }, pic), h('span', { class: 'stack g2' }, h('span', { class: 'l1' }, h('b', null, size), h('span', { class: `line1 ${safe ? 'c-safe' : 'nc'}` }, icon(safe ? 'check' : 'skip', 16), safe ? 'On YouTube' : NOCOPY.status)),
           pub ? h('span', { class: 'line1 pub' }, icon('info', 16), 'Anyone can watch the YouTube copy.') : null,
           shared ? h('span', { class: 'line1 shd' }, icon('held', 16), h('span', { class: 'albr' }, albumName ?? 'In a shared album')) : null))))
       // shared (v58): in a shared album, so the reader sees which ones the sentence below is about.

@@ -43,7 +43,7 @@ test('step 3 shows 6 a page; Tick all 8 ticks every page, and the footer says so
   expect(all.textContent).toBe('Tick all 8');
   all.click();
   await painted();
-  expect($('[data-f=count3]').textContent).toBe('8 of 8 ticked.');
+  expect($('[data-f=count3]').textContent).toBe('8 of 8 ticked:8 with no copyUndo');
   expect($('[data-f=deltickall]').textContent).toBe('Untick all');
   expect($('[data-f=send]').textContent).toBe('Delete 8 from Google Photos, 10.90 GB');
   $('[data-f=dnext]').click();
@@ -57,12 +57,12 @@ test('the question lists all 8, on both pages; Cancel deletes nothing and keeps 
   expect(d.querySelector('h2').textContent).toBe('Delete these 8 from Google Photos?');
   const rows = [...d.querySelectorAll('ul.many3 > li')];
   expect(rows.map((li) => li.title)).toEqual(['IMG_0003.MOV', 'IMG_0005.MOV', 'IMG_0007.MOV', 'IMG_0001.MOV', 'IMG_0002.MOV', 'IMG_0006.MOV', 'IMG_0004.MOV', 'IMG_0008.MOV']);
-  expect(rows.every((li) => li.textContent.includes('No YouTube copy'))).toBe(true);
+  expect(rows.every((li) => li.textContent.includes('No copy, your choice'))).toBe(true);
   expect(document.activeElement).toBe(byText(d, 'Cancel'));
   byText(d, 'Cancel').click();
   await gone(d);
   expect(page.site.trashCalls).toEqual([]);
-  expect($('[data-f=count3]').textContent).toBe('8 of 8 ticked.');
+  expect($('[data-f=count3]').textContent).toBe('8 of 8 ticked:8 with no copyUndo');
 });
 
 test('one yes deletes all 8, one by one, each read back from the trash', async () => {

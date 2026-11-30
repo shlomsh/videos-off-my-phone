@@ -33,8 +33,12 @@ test('two go at once; Stop leaves both half sent in step 2, still chosen', async
   await until(() => $('[data-f=copy]')?.textContent === 'Move 2 to YouTube, under 1 MB');
   $('[data-f=copy]').click();
   await until(() => $('[data-f=moveready]'));
+  // The scene holds words an older version kept from the last Move: they never carry over (owner, 30 Nov).
   $('[data-f=moveready]').click();
   const d = await openDialog();
+  expect(d.querySelector('[data-f=tsum]').textContent).toMatch(/^Title: the file name, like “[^”]+”\. No description\.$/);
+  expect(d.querySelector('[data-f=tsum]').textContent).not.toContain('Last move words');
+  await until(() => !('titleSetting' in page.chrome.storage.local.data));
   const yes = await until(() => { const b = d.querySelector('[data-f=dlg-yes]'); return !b.disabled && b; });
   yes.click();
   await tube.until(() => tube.open.size === 2);
@@ -44,6 +48,7 @@ test('two go at once; Stop leaves both half sent in step 2, still chosen', async
   for (const k of ['AF1QipA1', 'AF1QipA2']) tube.end(k, 503);
   expect(going()).toEqual(['go:AF1QipA1', 'go:AF1QipA2']);
   expect(page.chrome.storage.local.data['go:AF1QipA1']).toMatchObject({ started: true, who: 'private' });
+  expect('titleSetting' in page.chrome.storage.local.data, 'nothing is kept for the next Move').toBe(false);
   expect([...document.querySelectorAll('#view [data-f^=watch-]')].map((b) => b.getAttribute('aria-label') ?? b.textContent).map((t) => t.slice(0, 40)))
     .toEqual(['Half sent. Carries on where it stopped L', 'Half sent. Carries on where it stopped L']);
   expect(label('continue')).toBe('Continue with 2');

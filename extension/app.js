@@ -8,7 +8,7 @@ import { CLIENT_ID, OPEN_SOURCE, PRIVACY_URL, STORE_BUILD, ALBUM_LINKS } from '.
 import { askRemove, askFinish } from './ui/account.js';
 import { askMove as askMoveDialog } from './ui/move.js';
 import { h, icon as mark, button, link, picture, broken, draw, ask, askDelete, askDeleteMany, askChoice, ring } from './ui/dom.js';
-import { gb, length, clock, day, count, sentLine, timeLeft, plainReason, plainError, isoLength, copiesStay, onlyCopies, PLAYER, READING, doneWords, initial, stoppedWords, STOPPED, BACK, START, PHOTOS_WAIT, PHOTOS_ROW, stayWords, nextWords, STAYS, SHARED_DEL, halfNote, movingSub, LANES, PLACED_MS, videoLeft } from './ui/text.js';
+import { gb, length, clock, day, count, sentLine, timeLeft, plainReason, plainError, isoLength, copiesStay, onlyCopies, PLAYER, READING, doneWords, initial, stoppedWords, STOPPED, BACK, NOCOPY, START, PHOTOS_WAIT, PHOTOS_ROW, stayWords, nextWords, STAYS, SHARED_DEL, halfNote, movingSub, LANES, PLACED_MS, videoLeft } from './ui/text.js';
 import { allowPlayer, makePlayer, playInWindow, whyNotPlaying, makeClip, endClip } from './ui/player.js';
 import { rowState, placeOf, shownPlace, gridPicks, stepTwoWords, gate, canCopy, factsFor, differs, stopTally } from './ui/rows.js';
 import { VIS, visName, chosenVis, visibility } from './lib/gate.js';
@@ -843,7 +843,8 @@ async function askMove(only = null, before = null, also = []) {
   // v55 (E52): which of them are in a shared album, read as the upload reads them. The Move button waits for it a little.
   const albums = readShared(order.map((v) => v.key));
   try {
-    const saved = (await chrome.storage.local.get(TITLE_SET).catch(() => ({})))[TITLE_SET] ?? {};
+    // Nothing carries over from the last Move: each starts from the Google Photos file name (owner, 30 Nov). Forget old saved words.
+    chrome.storage.local.remove(TITLE_SET).catch(() => {});
     got = await askMoveDialog({
       sub: (left) => `${count(left.length)}, ${gb(left.reduce((t, v) => t + (v.size ?? 0), 0))}.`,
       options: WHO.map((o) => ({ ...o, name: visName(o.value) })),
@@ -852,7 +853,7 @@ async function askMove(only = null, before = null, also = []) {
       note: 'You choose each time you move. Once on YouTube, it cannot be changed here.',
       yes: (o, n) => MOVE_ASK.yes(n, o.name),
       group: MOVE_ASK.group,
-      list: order, pic: thumbOf, saved,
+      list: order, pic: thumbOf,
       shared: albums.done, hold: SHARED_WAIT,
     });
   } finally { dialog = false; albums.stop(); }
@@ -861,13 +862,11 @@ async function askMove(only = null, before = null, also = []) {
   if (!keys.length) return;
   if (before && !await before()) return;
   const who = got.who;
-  // Remembered in this Chrome for the next Move: the words and the box, nothing else.
-  chrome.storage.local.set({ [TITLE_SET]: { words: got.setting.words, date: got.setting.date } }).catch(() => {});
   for (const k of keys) { whoFor.set(k, who); metaFor.set(k, { title: got.titles.get(k), text: got.text }); }
   log(`${count(keys.length)} to move as ${visName(who)}.`);
   startMove([...keys, ...also.filter((k) => !keys.includes(k))]);
 }
-const TITLE_SET = 'titleSetting'; // the last words and "Add the date taken" box at Move
+const TITLE_SET = 'titleSetting'; // where 0.16.0 and older kept the last Move's words; removed at each Move
 const SHARED_WAIT = 5000; // the longest the Move button waits for the shared albums to be read
 /**
  * Reads the videos' details from Google Photos with the call the upload makes, 3 at a time, kept in `details`
@@ -2184,7 +2183,7 @@ function watchView(x, list) {
       h('div', { class: 'film', 'data-key': 'film', 'data-deep': true }, nav('wprev', 'Previous video', 'left', -1, three || at === 0), screen, nav('wnext', 'Next video', 'right', 1, three || at >= list.length - 1))),
     // Keyed, so the note stays one live region while the videos change.
     h('footer', { class: 'foot ask3', 'data-key': 'wfoot', 'data-deep': true }, h('span', { class: 'mute sm side1', id: 'why', role: held?.next === null ? null : 'status', 'data-key': 'side1', 'data-deep': true }, line), // said once
-      three ? button('wback', 'txt', BACK.one, (e) => { if (e.detail > 1) return; const k = watching; backToChoose([k]); leaveWatch(); focusOn('undobare'); }) : null,
+      three ? button('wback', 'txt', NOCOPY.player, (e) => { if (e.detail > 1) return; const k = watching; backToChoose([k]); leaveWatch(); focusOn('undobare'); }) : null,
       reply('bare', 'wbare', three ? 'btn bare' : 'btn sec', W.bare, !!not3), reply('copy', 'wtick', 'btn', W.copy, !can, null)),
   ];
 }
@@ -2666,14 +2665,18 @@ function deleteBody(all) {
   const turn = (f, label, sign, by, off) => h('button', { type: 'button', class: 'ib', 'data-f': f, 'aria-label': label, disabled: off, onclick: () => { delPage = Math.max(0, delPage + by); sentBar = backBar = null; render(); } }, mark(sign, 20));
   const off = !ticks.length ? 'Tick the ones to delete.' : otherwork(); // the question lists every ticked one, so no page has to be looked at first (option A)
   const bareTicks = ticks.filter((y) => y.p === 'choose'); // only these can go back; ones on YouTube stay
-  const stay = bareTicks.length ? ticks.length - bareTicks.length : 0; // said beside "Put N back", so its smaller number is clear (owner: "Yes, add it")
+  const ytTicks = ticks.length - bareTicks.length;
+  // 0.16.1: the ticked count is split into chips, so the numbers add up to the one on Delete ("6 and 4 are 2 different
+  // numbers and the distinction is not clear"). A chip with 0 is not shown; Undo sits in the no-copy chip.
+  const brk = h('div', { class: 'brk', 'data-f': 'count3' }, h('span', { class: 'cnt' }, ticks.length ? NOCOPY.count(ticks.length, rows.length) : ofTicked(0, rows.length)),
+    ytTicks ? h('span', { class: 'chip yt' }, mark('check', 16), NOCOPY.yt(ytTicks)) : null,
+    bareTicks.length ? h('span', { class: 'chip nc' }, mark('skip', 16), NOCOPY.nc(bareTicks.length),
+      button('putbackn', 'txt', NOCOPY.undo, (e) => { if (e.detail > 1) return; backToChoose(ticked(delRows()).filter((y) => y.p === 'choose').map((y) => y.v.key)); render(); focusOn('undobare'); }, { 'aria-label': NOCOPY.undoLabel(bareTicks.length) })) : null); // the ticks as they are when pressed: a kept button keeps its first handler
   return [
     main('del', '', title(`${count(rows.length)} ${rows.length === 1 ? 'is' : 'are'} ready to delete.`, '', rows.length > 1 ? delAllButton(rows, ticks) : null),
     h('ul', { class: 'grid three3', 'data-key': 'dgrid', 'data-deep': true }, shown.map(delTile))),
-    h('footer', { class: `foot${bareTicks.length ? ' two' : ''}` }, pages > 1 ? h('span', { class: 'pg' }, turn('dprev', 'Previous page', 'left', -1, delPage === 0), h('span', null, `Page ${delPage + 1} of ${pages}`), turn('dnext', 'Next page', 'right', 1, delPage >= pages - 1)) : null,
-      listNote ? note(listNote) : h('span', { class: 'mute sm cnt3', 'data-f': 'count3' }, ofTicked(ticks.length, rows.length)), off ? h('span', { class: 'why', id: 'why' }, off) : null,
-      stay ? h('span', { class: 'stays3', 'data-f': 'stays3' }, `The ${stay} on YouTube ${stay === 1 ? 'stays' : 'stay'} in Delete.`) : null,
-      bareTicks.length ? button('putbackn', 'btn sec', BACK.many(bareTicks.length), (e) => { if (e.detail > 1) return; backToChoose(ticked(delRows()).filter((y) => y.p === 'choose').map((y) => y.v.key)); render(); focusOn('undobare'); }) : null, // the ticks as they are when pressed: a kept button keeps its first handler
+    h('footer', { class: 'foot' }, pages > 1 ? h('span', { class: 'pg' }, turn('dprev', 'Previous page', 'left', -1, delPage === 0), h('span', null, `Page ${delPage + 1} of ${pages}`), turn('dnext', 'Next page', 'right', 1, delPage >= pages - 1)) : null,
+      listNote ? note(listNote) : brk, off ? h('span', { class: 'why', id: 'why' }, off) : null,
       button('send', `btn${ticks.some((y) => y.p === 'choose') ? ' bare' : ''}`, x ? `Delete from Google Photos, ${gb(x.v.size)}` : ticks.length ? `Delete ${ticks.length} from Google Photos, ${gb(sum(ticks))}` : 'Delete from Google Photos', deletePicked, { disabled: !!off, 'aria-describedby': off ? 'why' : null })),
   ];
 }
@@ -2684,9 +2687,9 @@ function delTile(x) {
   const name = v.fileName ?? 'the video';
   const when = Number.isFinite(v.timestamp) ? day(v.timestamp) : '';
   return h('li', { 'data-key': v.key, 'data-deep': true }, h('div', { class: 'vid' },
-    h('input', { class: 'cb', type: 'checkbox', checked: on, 'data-f': `del-${v.key}`, 'aria-label': `Delete ${name}, ${when}, ${gb(v.size)}, ${there ? 'on YouTube' : 'no YouTube copy'}`, onclick: (e) => delClick(e, v.key) }),
+    h('input', { class: 'cb', type: 'checkbox', checked: on, 'data-f': `del-${v.key}`, 'aria-label': `Delete ${name}, ${when}, ${gb(v.size)}, ${there ? 'on YouTube' : NOCOPY.label}`, onclick: (e) => delClick(e, v.key) }),
     h('button', { type: 'button', class: 'pic', 'data-f': `watch-${v.key}`, 'aria-label': there ? `Look at both copies of ${name}, ${when}` : `Watch ${name}, ${when}`, onclick: () => (there ? pair(v.key) : watch(v.key)) }, thumbOf(v.key), v.duration > 0 ? h('span', { class: 'len' }, length(v.duration)) : null),
-    h('span', { class: 'cap' }, h('b', null, gb(v.size)), there ? h('span', { class: 'line1 c-safe' }, mark('check', 16), 'On YouTube') : h('span', { class: 'line1 c-stop' }, mark('stop', 16), 'No YouTube copy'), inShared(v.key) ? h('span', { class: 'tsub wrap shd' }, mark('held', 14), h('span', null, albumWords(v.key, 'tile'))) : null)));
+    h('span', { class: 'cap' }, h('b', null, gb(v.size)), there ? h('span', { class: 'line1 c-safe' }, mark('check', 16), 'On YouTube') : h('span', { class: 'line1 nc' }, mark('skip', 16), NOCOPY.status), inShared(v.key) ? h('span', { class: 'tsub wrap shd' }, mark('held', 14), h('span', null, albumWords(v.key, 'tile'))) : null)));
 }
 const bareAsked = new Set(); // no-copy ones whose albums were asked for in this visit
 /** The shared albums of the no-copy ones on the page in view, read once, so their tiles warn as the moved ones do (29 Nov). */

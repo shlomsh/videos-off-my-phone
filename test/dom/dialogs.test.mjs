@@ -58,7 +58,7 @@ test('askDeleteMany: every video gets a row with its size and status, and the pa
   expect([...d.querySelector('.in').children].map((e) => e.tagName)).toEqual(['H2', 'P', 'UL', 'DIV']);
   expect([...d.querySelectorAll('ul.many3 > li')].map((li) => [li.title, li.textContent])).toEqual([
     ['A.MOV', '2.74 GBOn YouTube'],
-    ['B.MOV', '900 MBNo YouTube copyFamily'],
+    ['B.MOV', '900 MBNo copy, your choiceFamily'],
     ['C.MOV', '600 MBOn YouTubeAnyone can watch the YouTube copy.'],
   ]);
   byText(d, 'Delete 3 from Google Photos').click();

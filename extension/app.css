@@ -558,13 +558,9 @@ body{margin:0}
 .ge .seg label:has(input:focus-visible){outline:3px solid var(--go);outline-offset:2px}
 @container (max-width:600px){.ge .ttl .sortf{flex-basis:100%;margin-left:0}.ge .seg{display:flex;flex:1}.ge .seg label{flex:1;justify-content:center;padding:0 8px}}
 /* 2. Step 3's footer: the note sits beside the "Put N back" button it explains. */
-.ge .foot .stays3{margin-left:auto;max-width:220px;text-align:right;font-size:14px;line-height:1.35;color:var(--mute)}
-.ge .foot .why+.stays3{margin-left:12px}.ge .foot .stays3+.btn{margin-left:0}
 .ge .foot.two .btn.sec{min-height:54px;min-width:0}
-.ge .foot .cnt3{white-space:nowrap}
-@container (max-width:900px){.ge .foot .stays3{max-width:none;flex:1 1 auto}}
 /* At <=600 the buttons stack full width, the main one on top (as the dialogs do). */
-@container (max-width:600px){.ge .foot.two .btn{flex:1 1 100%}.ge .foot.two .btn.sec{order:2}.ge .foot .stays3{flex-basis:100%;text-align:left;margin-left:0}.ge .foot .cnt3{white-space:normal}}
+@container (max-width:600px){.ge .foot.two .btn{flex:1 1 100%}.ge .foot.two .btn.sec{order:2}}
 /* 1. The delete question with every ticked video: only the list scrolls; the heading, paragraph and buttons stay in view. */
 .ge .dlg.many .in{max-height:calc(100vh - 32px);grid-template-rows:auto auto minmax(0,auto) auto}
 .ge .dlg ul.many3{gap:10px;min-height:0;max-height:max(150px,min(360px,calc(100vh - 380px)));overflow:auto;padding:4px 0;border-block:1px solid var(--line)}
@@ -580,3 +576,12 @@ body{margin:0}
 .ge .three3 .cap{flex-wrap:wrap;row-gap:4px;overflow:visible;white-space:normal}
 .ge .three3 .cap .tsub.shd{flex-basis:100%;min-width:0;max-width:100%;white-space:normal;overflow:visible;margin-top:0}
 .ge .grid li{min-width:0}.ge .grid .vid{grid-template-columns:minmax(0,1fr)}.ge .three3 .cap{min-width:0;max-width:100%} /* a tile never grows wider than its column, so its picture keeps the row's size */
+
+/* 0.16.1 step 3 (approved 30 Nov): no copy is his choice, said in grey; the footer's ticked count split into chips, Undo in the no-copy one */
+.ge .line1.nc,.ge .cap .nc,.ge .many3 .nc{color:var(--mute)}
+.ge .brk{display:flex;align-items:center;gap:8px 10px;flex-wrap:wrap;font-size:14px;margin-right:auto;min-width:0}
+.ge .brk .cnt{color:var(--mute)}
+.ge .chip{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:4px 14px 4px 12px;border-radius:99px;background:var(--rail);border:1px solid var(--line);color:var(--ink);font-weight:500;white-space:nowrap}
+.ge .chip .mk{flex:none}.ge .chip.yt .mk{color:var(--safe)}.ge .chip.nc .mk{color:var(--mute)}
+.ge .chip.nc{padding:3px 4px 3px 12px}.ge .chip .txt{min-height:28px;padding:2px 12px;margin-left:2px;font-size:14px} /* 28 + 2x3 + 2x1 border = 36, as the other chip */
+@container (max-width:900px){.ge .foot .brk{flex-basis:100%}}

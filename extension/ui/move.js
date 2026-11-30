@@ -9,8 +9,11 @@ export function titleSummary({ mode, words, date, text }, first) {
   const desc = String(text ?? '').trim() ? 'Description added.' : 'No description.';
   if (mode === 'each') return `Titles: one by one. ${desc}`;
   const day = takenDay(first?.timestamp);
-  const plain = !String(words ?? '').replace(/[<>]/g, '').trim() && date && day;
-  return `${plain ? `Title: the date taken, like “${day}”.` : `Title: “${titleFor({ words, date }, first)}”.`} ${desc}`;
+  const none = !String(words ?? '').replace(/[<>]/g, '').trim();
+  const plain = none && date && day;
+  const file = none && !(date && day); // owner, 30 Nov: "the google photos file name", never the last Move's words
+  const like = plain ? `Title: the date taken, like “${day}”.` : file ? `Title: the file name, like “${titleFor({ words, date }, first)}”.` : `Title: “${titleFor({ words, date }, first)}”.`;
+  return `${like} ${desc}`;
 }
 
 /**
@@ -18,7 +21,7 @@ export function titleSummary({ mode, words, date, text }, first) {
  * { who, keys (the ones to move, in upload order), setting: { words, date }, titles: Map key -> final title, text }.
  * list: [{ key, fileName, size, timestamp }] in upload order; pic(key) gives a picture node.
  * sub(list) and yes(option, n) give the words for the videos still in the box.
- * saved: the words and box state remembered from the last Move in this Chrome.
+ * saved: a starting setting (tests only). The app passes none: each Move starts from the file name (owner, 30 Nov).
  * shared (v55, board E52): a promise of the keys in a shared album (a Set), or null when they could not be read.
  * The Move button waits for it, at most `hold` ms; a later answer still shows while the box is open.
  * The line only tells (v58): they move like the others, and deleting them is asked again in Delete.
@@ -35,7 +38,7 @@ export function askMove({ sub, options, first = 'private', warn = {}, note = '',
     }
     let who = options.some((o) => o.value === first) ? first : options[0].value;
     // What Done last kept, and what the open page is changing.
-    let set = { mode: 'pattern', words: String(saved.words ?? '').slice(0, WORDS_MAX), date: saved.date !== false, text: '', each: new Map() };
+    let set = { mode: 'pattern', words: String(saved.words ?? '').slice(0, WORDS_MAX), date: saved.date === true, text: '', each: new Map() };
     let draft = null;
     const d = h('dialog', { class: 'dlg', 'aria-labelledby': 'dlg-title', 'aria-describedby': 'dlg-sub' });
     const box = h('div', { class: 'in' });

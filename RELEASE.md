@@ -13,6 +13,40 @@ Note for 1: the extension ID is pinned by `key` in manifest.json, and the Google
 
 Last updated: 26 Nov 2026. 0.13.1 pushed for the store (Unlisted, new listing text). 0.13.0 was submitted, then its review cancelled to send 0.13.1 in one review (your choice, 26 Nov 2026).
 
+## 0.16.1 (30 Nov 2026): replaces 0.16.0 in store review
+The owner tested 0.16.1 in his Chrome on 30 Nov ("yes looks good"); 0.16.0's review is cancelled and 0.16.1 goes to review in its place (the store allows one version in review at a time). Approved by the owner on 30 Nov ("approved", relayed by the release session); the design session's spec is proposal-0.16.1-no-copy.md. He chose the chips footer with Undo, not "Move 4 to YouTube instead".
+
+### Step 3: "no copy" is a choice, and the footer's numbers add up
+His three comments on step 3:
+- "the no youtube copy text in read looks like an error but this is my own choice"
+- "put back in choose, although true, something like undo skip youtube backup or something like this might be better phrasing"
+- "also the fact that 6 and 4 are 2 different numbers and the distinction is not clear"
+
+What changed:
+- A step-3 tile with no YouTube copy says "No copy, your choice" in grey with a new skip mark, not "No YouTube copy" in red. The same goes for each row of the delete question and for the end of the tick's screen-reader label ("…, no copy, your choice"). Every no-copy video in step 3 is there by his choice, so nothing in step 3 is red. "On YouTube" stays green.
+- The footer splits the ticked count: "6 of 6 ticked:" then "✓ 2 on YouTube" and "↷ 4 with no copy". The two numbers add up to the one on "Delete 6 from Google Photos, …", which is unchanged and the only button with a number. A chip with 0 is not shown. With nothing ticked it says "0 of 6 ticked." as before.
+- "Undo" sits in the no-copy chip (screen readers: "Undo no copy for these 4", or "…for this one"). It does what "Put N back in Choose" did: the ticked no-copy ones go back to Choose, with the bar "4 put back in Choose." and its Undo.
+- Removed: the note "The N on YouTube stay in Delete." and the outlined "Put N back in Choose" button.
+- The step-3 player, for a no-copy video: "Back to Choose" is now "Undo no copy", with the same action.
+- On a narrow window the counts take their own full-width row, wrapping only between chips, and Delete goes full width below.
+- Unchanged: the Delete button, the bar after Undo, the delete question's paragraph, step 1's "Send N to Delete, no copy" and "In Delete, no copy", and the "X of N ticked." said to screen readers.
+
+### Move: the title starts from the Google Photos file name, every time
+His words, testing 0.16.1 on 30 Nov: "the title is still being carried over from previous video instead of the google photos file name" (his first report was "video name is stuck on …").
+- Nothing carries over from the last Move. The words and the "Add the date taken" box are no longer remembered, and the words 0.16.0 and older kept in this Chrome are forgotten at the next Move.
+- Each video's title is its file name without the ending ("IMG_4012"), unless the user types words or ticks "Add the date taken" in "Title and description". The box starts unticked.
+- The Move dialog's row says "Title: the file name, like “IMG_4012”." (new words, for his OK). Typed words and the date work as before, and "Titles, one by one" is unchanged.
+- Tests: move-dialog (the default is the file name; ticking the box alone gives the date), stop-step2 (a scene holding old saved words: the dialog shows the file name and the saved words are removed). The stop-step2 change fails on the unfixed 0.16.1 and passes on the fix. Gate: 1258 passed, 2 expected fails, lint clean.
+
+### Tests (30 Nov 2026, on main with 0.16.1 in extension/)
+- `npm test`: 39 files, 1257 passed and 2 expected fails (main had 1251 and 2). `npm run lint`: clean.
+- New: test/dom/step3-no-copy.test.mjs (5 tests, scene test/dom/scenes/mixed.mjs with 2 moved and 2 no-copy). It covers the grey status, the skip mark and the tick labels; the chips for both kinds, one kind and none; Undo's label; Undo and the bar's Undo; and the player's "Undo no copy". All 5 fail on 0.16.0 and pass on 0.16.1. There is also a words test for the new words.
+- Updated to the new words: choose-to-delete, delete-moved, dialogs and sorted.
+- Not checked by eye here (no Chromium). The design session checks the wide and phone layout against its approved pictures.
+
+### Not in 0.16.1
+- Picking his own tab when two Google accounts are open (two-tabs Part 2, w4). It needs his yes for a read-only look at a real Google Photos page first. 0.16.0 already keeps every choice in that case.
+
 ## 0.16.0 (29 Nov 2026): built, not pushed
 0.16.0 is the next release: everything built as 0.15.0 (below), plus the new step 2. 0.15.0 is never released on its own (owner: "fold it into 0.16 definitly"). The store reasons ("alarms", scripting) and the commit list carry over from 0.15.0.
 

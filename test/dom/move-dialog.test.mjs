@@ -24,18 +24,18 @@ const open = (o = {}) => askMove({
 const input = (el, value) => { el.value = value; el.dispatchEvent(new Event('input', { bubbles: true })); };
 const go = (d) => d.querySelector('[data-f=dlg-yes]');
 
-test('it opens on Private with Cancel focused, and Move uploads every one as Private with the date as title', async () => {
+test('it opens on Private with Cancel focused, and Move uploads every one as Private with its file name as title (owner, 30 Nov)', async () => {
   const got = open();
   const d = await openDialog();
   expect(d.querySelector('h2').textContent).toBe('Who can watch them on YouTube?');
   expect(d.querySelector('input:checked').value).toBe('private');
   expect(document.activeElement.dataset.f).toBe('dlg-no');
   expect(go(d).textContent).toBe('Upload 2 as Private');
-  expect(d.querySelector('[data-f=tsum]').textContent).toBe('Title: the date taken, like “20 Nov 2026”. No description.');
+  expect(d.querySelector('[data-f=tsum]').textContent).toBe('Title: the file name, like “IMG_0001”. No description.');
   go(d).click();
   const a = await got;
   expect({ ...a, titles: Object.fromEntries(a.titles) }).toEqual({
-    who: 'private', keys: ['K1', 'K2'], setting: { words: '', date: true }, titles: { K1: '20 Nov 2026', K2: '19 Nov 2026' }, text: '',
+    who: 'private', keys: ['K1', 'K2'], setting: { words: '', date: false }, titles: { K1: 'IMG_0001', K2: 'IMG_0002' }, text: '',
   });
 });
 
@@ -80,7 +80,7 @@ test('Esc on a title page goes one page back without keeping its changes; Esc on
   expect(d.querySelector('h2').textContent).toBe('Title and description');
   press(d.querySelector('input'), 'Escape');
   expect(d.querySelector('h2').textContent).toBe('Who can watch them on YouTube?');
-  expect(d.querySelector('[data-f=tsum]').textContent).toBe('Title: the date taken, like “20 Nov 2026”. No description.');
+  expect(d.querySelector('[data-f=tsum]').textContent).toBe('Title: the file name, like “IMG_0001”. No description.');
   expect(d.open).toBe(true);
   press(d, 'Escape');
   expect(await got).toBe(null);
@@ -126,4 +126,18 @@ test('albums that cannot be read leave no line, and Move is free again', async (
   expect(d.querySelector('[data-f=shline]')).toBe(null);
   byText(d, 'Cancel').click();
   expect(await got).toBe(null);
+});
+
+test('ticking "Add the date taken" alone still gives the date as title, and the summary says so', async () => {
+  const got = open();
+  const d = await openDialog();
+  byText(d, 'Change').click();
+  expect(d.querySelector('[data-f=tdate]').checked).toBe(false);
+  expect(d.querySelector('.ex strong').textContent).toBe('IMG_0001');
+  d.querySelector('[data-f=tdate]').click();
+  expect(d.querySelector('.ex strong').textContent).toBe('20 Nov 2026');
+  byText(d, 'Done').click();
+  expect(d.querySelector('[data-f=tsum]').textContent).toBe('Title: the date taken, like “20 Nov 2026”. No description.');
+  go(d).click();
+  expect(Object.fromEntries((await got).titles)).toEqual({ K1: '20 Nov 2026', K2: '19 Nov 2026' });
 });

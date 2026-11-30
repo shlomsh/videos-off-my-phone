@@ -2,7 +2,7 @@
 // and the iPhone's question, and the channel letter. The fixed words are checked where they are seen, in test/dom/.
 import { test, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { copiesStay, onlyCopies, phoneWords, doneWords, initial } from '../../extension/ui/text.js';
+import { copiesStay, onlyCopies, phoneWords, doneWords, initial, NOCOPY } from '../../extension/ui/text.js';
 
 // ---- the delete question: c of n have a YouTube copy
 
@@ -88,4 +88,13 @@ for (const [title, letter] of [
 test('the manifest description fits the Web Store limit of 132 characters', () => {
   const m = JSON.parse(readFileSync(new URL('../../extension/manifest.json', import.meta.url), 'utf8'));
   expect(m.description.length).toBeLessThanOrEqual(132);
+});
+
+// ---- step 3's footer chips and Undo (0.16.1, approved 30 Nov): the label says this one or these N
+
+test('step 3 counts: "x of n ticked:", the chips, and Undo\'s label for one and for many', () => {
+  expect([NOCOPY.count(6, 6), NOCOPY.yt(2), NOCOPY.nc(4)]).toEqual(['6 of 6 ticked:', '2 on YouTube', '4 with no copy']);
+  expect([NOCOPY.undoLabel(1), NOCOPY.undoLabel(4)]).toEqual(['Undo no copy for this one', 'Undo no copy for these 4']);
+  expect([NOCOPY.status, NOCOPY.undo, NOCOPY.player]).toEqual(['No copy, your choice', 'Undo', 'Undo no copy']);
+  expect(NOCOPY.label).toBe('no copy, your choice'); // the step-3 tick's label ends as the tile's status says it
 });

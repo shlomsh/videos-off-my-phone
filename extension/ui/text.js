@@ -163,8 +163,22 @@ export const GROUP = {
 };
 export const BACK = {
   one: 'Back to Choose',
-  many: (n) => `Put ${n} back in Choose`,
   bar: (n) => (n === 1 ? 'Put back in Choose.' : `${n} put back in Choose.`),
+};
+/**
+ * Step 3 in 0.16.1 (approved 30 Nov, owner: "approved"): a video with no YouTube copy is there by his choice, so it is said
+ * in grey, not as an error ("the no youtube copy text in red looks like an error but this is my own choice"); the footer
+ * splits the ticked count into what is on YouTube and what has no copy, and Undo sits with the no-copy ones.
+ */
+export const NOCOPY = {
+  status: 'No copy, your choice', // the step-3 tile and each row of the delete question
+  label: 'no copy, your choice', // the end of the step-3 tick's label, said as the tile says it
+  count: (x, n) => `${x} of ${n} ticked:`, // then the chips
+  yt: (n) => `${n} on YouTube`,
+  nc: (n) => `${n} with no copy`,
+  undo: 'Undo', // what "Put N back in Choose" did
+  undoLabel: (n) => (n === 1 ? 'Undo no copy for this one' : `Undo no copy for these ${n}`),
+  player: 'Undo no copy', // the step-3 player, for one with no copy
 };
 /**
  * Step 2 when videos stay in Google Photos (canvas v56/v57, boards E50, E51, E54): after a move, `went` of it

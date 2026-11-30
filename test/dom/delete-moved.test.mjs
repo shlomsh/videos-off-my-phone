@@ -49,7 +49,7 @@ test('YouTube has a different size for one: no question, nothing deleted, and th
   page.yt.videos.set('ytMov2', { size: MOVED[1].size - 1 });
   $('[data-f=backlist]').click();
   await until(() => tiles().length === 2);
-  expect($('[data-f=count3]').textContent).toBe('1 of 2 ticked.'); // the one the stopped check was at is unticked
+  expect($('[data-f=count3]').textContent).toBe('1 of 2 ticked:1 on YouTube'); // the one the stopped check was at is unticked
   await tickAll();
   $('[data-f=send]').click();
   const view = await notice();
@@ -63,7 +63,7 @@ test('YouTube has a different size for one: no question, nothing deleted, and th
 });
 
 test('the one whose copy was confirmed again is deleted after its own question, and remembered as deleted', async () => {
-  expect($('[data-f=count3]').textContent).toBe('1 of 1 ticked.');
+  expect($('[data-f=count3]').textContent).toBe('1 of 1 ticked:1 on YouTube');
   $('[data-f=send]').click();
   const d = await openDialog();
   expect(d.querySelector('h2').textContent).toBe('Delete it from Google Photos?');
