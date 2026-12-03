@@ -8,10 +8,12 @@ Your phone and your Google storage fill up with videos. Your Google storage (15 
 - The app checks that the YouTube copy is complete before it offers to delete anything. It deletes one confirmed video at a time, and only after your yes.
 - No ads, no account with us and no server of ours. Your videos go straight from Google Photos to YouTube.
 
+**Install from the Chrome Web Store:** <https://chromewebstore.google.com/detail/imkmnploomooalicacgniiicblmfclka>
+
 Website and privacy policy: <https://videos-off-my-phone.vercel.app/>
 
 ## Install
-- **Chrome Web Store:** coming soon.
+- **Chrome Web Store:** [Videos Off My Phone](https://chromewebstore.google.com/detail/imkmnploomooalicacgniiicblmfclka). This is the version most people should use.
 - **From this repo:** open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and choose the `extension` folder. The manifest `key` gives it the ID `bplbdmkohpldgicplabdeplehdcnfcfa`, which the built-in sign-in expects.
 
 ## How it works
