@@ -1,6 +1,6 @@
 # Privacy policy: Videos Off My Phone
 
-Last updated: 26 November 2026
+Last updated: 26 November 2026 (YouTube lines brought in line with the live page on 7 December 2026; the live page, effective 2 December 2026, is the one that counts: https://videos-off-my-phone.vercel.app/privacy, source `vomp-story-assets/site-0161/privacy.html`)
 
 Videos Off My Phone is a free, open-source Chrome extension. It moves videos you choose from Google Photos to your own YouTube channel, checks the copy, and then, only after you say yes, moves the Google Photos original to the Google Photos trash.
 
@@ -28,11 +28,11 @@ Google can change these calls at any time. If they change, the extension stops a
 | The original video file | Google Photos | Streamed straight to YouTube. It is never saved to disk. |
 | The Google Photos trash list | Google Photos | To confirm that a delete really happened. |
 | Your YouTube channel name and ID | YouTube API (youtube.readonly) | To show which channel you are signed in to, and to make sure every upload goes to that same channel. |
-| Details of the videos the extension uploaded: privacy, size, resolution, processing state, recording day | YouTube API (youtube.readonly) | To check the copy is complete before it offers to delete the original. |
+| Details of the videos on your channel: title, description, privacy, size, resolution, processing state, recording day | YouTube API (youtube.readonly) | To find the videos the extension uploaded, and to check the copy is complete before it offers to delete the original. |
 
 ## What the extension writes
 
-- **On YouTube** (youtube.upload): it uploads the videos you choose, with the file name as the title, the recording day, and the privacy you choose (Private, Unlisted or Public). It marks them "not made for kids" (your own phone videos); you can change that in YouTube Studio. It cannot delete or change anything on YouTube.
+- **On YouTube** (youtube.upload): it uploads the videos you choose, with a title (the file name, unless you type your own words or add the date), a description that ends with the original file name, the recording day, and the privacy you choose (Private, Unlisted or Public). It marks them "not made for kids" (your own phone videos); you can change that in YouTube Studio. It cannot delete or change anything on YouTube.
 - **In Google Photos:** only when you confirm a video by name, it moves that one video to the Google Photos trash. It never empties the trash. It makes, fills and changes no albums.
 
 ## What is stored, and where
