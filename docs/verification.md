@@ -42,6 +42,8 @@ Updated 7 Dec 2026 against 0.16.1 (`extension/lib/youtube.js`, `extension/lib/re
 > The app is a Chrome extension with no server. Tokens and data stay in the user's own Chrome: the access token in memory only, and the channel ID and per-video check results in the extension's local storage. Nothing is sent to the developer or any third party. The app does not store or use YouTube data for any other purpose, has no ads and no analytics.
 
 ## Demo video (Unlisted on YouTube, English)
+Recorded 9 Dec 2026 and uploaded Unlisted: https://www.youtube.com/watch?v=QhMNHrRJY4k (source: vomp-story-assets/demo-oauth/video; the Google Photos library in it is a disclosed local stand-in, sign-in, consent and the upload are real).
+
 Google wants: the full sign-in flow, the app name on the consent screen, the **OAuth client ID visible in the browser address bar**, and each scope being used.
 
 Script (about 3 minutes; record the screen with your voice or captions in English):
