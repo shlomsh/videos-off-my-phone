@@ -4,9 +4,9 @@ Prepared 26 Nov 2026 for the Google Cloud project that holds the extension's OAu
 Nothing here has been submitted. Each Save, Publish or Submit is your own click, after you say yes.
 
 ## Before you start
-- The homepage and privacy policy must be live first: `https://videos-off-my-phone.vercel.app/` and `/privacy` (the address is your choice of 26 Nov; check it is free when deploying).
-- That address must be verified in **Search Console** by the **same Google account** that owns the Cloud project (URL-prefix property, HTML tag or file method).
-- Risk to know: Google asks for "a verified domain you own". `vercel.app` is on the Public Suffix List, so `videos-off-my-phone.vercel.app` counts as its own top private domain, and Search Console can verify it. But nothing official says Google accepts hosting subdomains. If the reviewer refuses it, buy a domain and re-submit (one more review round, about 10 business days).
+- The homepage and privacy policy must be live first: `https://vomp.pdkef.com/` and `/privacy`. The same site still serves at `https://videos-off-my-phone.vercel.app/`, because the published extension links to its `/privacy` page.
+- The domain must be verified in **Search Console** by the **same Google account** that owns the Cloud project. `pdkef.com` is a Domain property (`sc-domain:pdkef.com`, DNS method), which covers `vomp.pdkef.com`.
+- Google refused the hosting subdomain: on 11 Dec 2026 Trust and Safety said the home page and privacy policy must not be on a third-party host's subdomain (`videos-off-my-phone.vercel.app`). On 13 Dec 2026 the site moved to `vomp.pdkef.com` (his own domain; DNS in Vercel, only ns1/ns2.vercel-dns.com), Branding was resubmitted and the thread was answered (`docs/oauth-reply-2026-12-13.md`). An own domain just for the app can come later, once there is traffic.
 - The consent screen must be in English, and the app name on it must match the store and homepage: **Videos Off My Phone**.
 
 ## Branding page (Google Auth Platform → Branding)
@@ -15,10 +15,10 @@ Nothing here has been submitted. Each Save, Publish or Submit is your own click,
 | App name | Videos Off My Phone |
 | User support email | your choice (it is shown to users on the consent screen) |
 | App logo | `docs/assets/oauth-logo-120.png` (rainbow phone, 120×120 PNG). Uploading it starts brand verification once the app is in Production. |
-| Application home page | https://videos-off-my-phone.vercel.app/ |
-| Privacy policy link | https://videos-off-my-phone.vercel.app/privacy |
+| Application home page | https://vomp.pdkef.com/ |
+| Privacy policy link | https://vomp.pdkef.com/privacy |
 | Terms of service link | optional; leave empty, or the homepage |
-| Authorized domains | videos-off-my-phone.vercel.app |
+| Authorized domains | chromiumapp.org, pdkef.com |
 | Developer contact email | your choice (Google writes here about the review) |
 
 ## Audience page
