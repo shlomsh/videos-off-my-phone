@@ -4,16 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Privacy policy: Videos Off My Phone</title>
+<link rel="icon" href="/favicon.ico" sizes="any">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <meta name="theme-color" content="#f8fafd">
-<link rel="canonical" href="https://videos-off-my-phone.vercel.app/privacy">
+<link rel="canonical" href="https://vomp.pdkef.com/privacy">
 <meta name="description" content="The app runs only in your own Chrome. It has no server, no account with us, no ads, no analytics and no tracking. Your videos go straight from Google Photos to your own YouTube channel through your browser.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Videos Off My Phone">
 <meta property="og:title" content="Privacy policy: Videos Off My Phone">
 <meta property="og:description" content="The app runs only in your own Chrome. It has no server, no account with us, no ads, no analytics and no tracking. Your videos go straight from Google Photos to your own YouTube channel through your browser.">
-<meta property="og:url" content="https://videos-off-my-phone.vercel.app/privacy">
-<meta property="og:image" content="https://videos-off-my-phone.vercel.app/og.jpg">
+<meta property="og:url" content="https://vomp.pdkef.com/privacy">
+<meta property="og:image" content="https://vomp.pdkef.com/og.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="The phone’s warnings: Couldn’t back up your phone. Can’t install the update. Storage almost full.">
@@ -75,6 +76,8 @@ code{font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace;font-size:.84em
   .doc td:nth-child(2){color:var(--fg)}
 }
 </style>
+<script>window.va=window.va||function(){(window.vaq=window.vaq||[]).push(arguments);};</script>
+<script defer src="/_vercel/insights/script.js"></script>
 </head>
 <body>
 <header class="bar">
@@ -86,7 +89,7 @@ code{font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace;font-size:.84em
 
 <main class="wrap doc">
 <h1 class="display">Privacy policy</h1>
-<p class="note">Effective 28 November 2026. Videos Off My Phone is a free, open source Chrome extension made by Shlomi Shemesh, an independent developer. It is not made or endorsed by Google. Contact: <a href="https://github.com/shlomsh/videos-off-my-phone/issues">open an issue on GitHub</a>.</p>
+<p class="note">Effective 15 December 2026. Videos Off My Phone is a free, open source Chrome extension made by Shlomi Shemesh, an independent developer. It is not made or endorsed by Google. Contact: <a href="https://github.com/shlomsh/videos-off-my-phone/issues">open an issue on GitHub</a>.</p>
 
 <section class="short">
 <h2>In short</h2>
@@ -100,18 +103,19 @@ code{font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace;font-size:.84em
 <table role="table">
 <tr role="row"><th role="columnheader">What</th><th role="columnheader">From</th><th role="columnheader">Why</th></tr>
 <tr role="row"><td role="cell" data-label="What">Your list of videos: name, size, date, length, quality and preview picture</td><td role="cell" data-label="From">Google Photos, in your tab</td><td role="cell" data-label="Why">To show your biggest videos so you can choose.</td></tr>
-<tr role="row"><td role="cell" data-label="What">Whether a video is in a shared album</td><td role="cell" data-label="From">Google Photos</td><td role="cell" data-label="Why">So the delete question can say that deleting it also takes it out of that album for everyone.</td></tr>
+<tr role="row"><td role="cell" data-label="What">Whether a video is in a shared album, and that album’s name</td><td role="cell" data-label="From">Google Photos</td><td role="cell" data-label="Why">To warn you, before you delete it, that it also leaves that album for everyone in it, and to name the album.</td></tr>
+<tr role="row"><td role="cell" data-label="What">Whether your Google Photos tab is signed in</td><td role="cell" data-label="From">Google Photos, in your tab</td><td role="cell" data-label="Why">To show that Google Photos is ready. It reads only whether a session is there, never your account name.</td></tr>
 <tr role="row"><td role="cell" data-label="What">The original video file</td><td role="cell" data-label="From">Google Photos</td><td role="cell" data-label="Why">Streamed straight to YouTube. It is never saved to disk.</td></tr>
 <tr role="row"><td role="cell" data-label="What">The Google Photos trash list</td><td role="cell" data-label="From">Google Photos</td><td role="cell" data-label="Why">To confirm that a delete really happened.</td></tr>
 <tr role="row"><td role="cell" data-label="What">Your YouTube channel name and id</td><td role="cell" data-label="From">YouTube, with your permission (<code>youtube.readonly</code>)</td><td role="cell" data-label="Why">To show which channel you are signed in to, and to make sure every upload goes to that same channel.</td></tr>
-<tr role="row"><td role="cell" data-label="What">Details of the videos the app uploaded: visibility, size, resolution, processing state, recording day</td><td role="cell" data-label="From">YouTube (<code>youtube.readonly</code>)</td><td role="cell" data-label="Why">To check the copy is complete before the app offers to delete the original.</td></tr>
+<tr role="row"><td role="cell" data-label="What">Details of the videos on your channel: title, description, visibility, size, resolution, processing state, recording day</td><td role="cell" data-label="From">YouTube (<code>youtube.readonly</code>)</td><td role="cell" data-label="Why">To find the videos the app uploaded, and to check the copy is complete before the app offers to delete the original.</td></tr>
 </table>
 <p>The app does not read your photos, messages, contacts or anything else.</p>
 
 <h2>What the app changes</h2>
 <ul>
-<li><strong>On YouTube</strong> (<code>youtube.upload</code>): it uploads the videos you choose, with the file name as the title, the recording day, and the visibility you choose (Private, Unlisted or Public). It marks them “not made for kids”; you can change that in YouTube Studio. It cannot delete or change anything on YouTube.</li>
-<li><strong>In Google Photos</strong>: only after you confirm a video by name, it moves that video to the Google Photos trash, where you can restore it for 30 days. It never empties the trash and never makes or changes albums.</li>
+<li><strong>On YouTube</strong> (<code>youtube.upload</code>): it uploads the videos you choose, with a title (the file name, unless you type your own words or add the date), a description that ends with the original file name, the recording day, and the visibility you choose (Private, Unlisted or Public). It marks them “not made for kids”; you can change that in YouTube Studio. It cannot delete or change anything on YouTube.</li>
+<li><strong>In Google Photos</strong>: only after you confirm a video by name, it moves that video to the Google Photos trash, where you can restore it for 30 days. It never empties the trash and never makes or changes albums. A video in a shared album also leaves that album, for everyone in it, when you delete it. The app warns you, by name, before you say yes. The album itself stays.</li>
 </ul>
 
 <h2>What is stored, and where</h2>
@@ -119,14 +123,42 @@ code{font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace;font-size:.84em
 <ul>
 <li>For each video you moved: its Google Photos item id, file name and size, a SHA-256 checksum of the file, the YouTube video id and channel id, the visibility you chose, when it happened, and the result of each check.</li>
 <li>For each video you deleted: its Google Photos id, file name and size, and whether the delete was confirmed from the trash.</li>
-<li>The videos you marked to delete without a copy, until you act on them.</li>
+<li>The videos you marked to delete without a copy, and the ones you sent to Move to YouTube, until you act on them.</li>
 <li>The name and id of your YouTube channel.</li>
 <li>The YouTube sign-in token, which lasts about an hour, kept in Chrome’s memory for the session only and never on disk.</li>
 </ul>
+<p>YouTube details (video ID, channel, who can watch) are kept in this Chrome only. For a video you moved that is still in Google Photos, they are read from YouTube again after about 25 days, when you use the app. Every record is forgotten after 30 days. A check runs once a day and at each Chrome start, even if you don’t open the app. The channel you signed in with is forgotten after 30 days too, and you sign in again. The app finds your videos on your channel again after you sign in. Nothing about your Google Photos videos is forgotten this way.</p>
 <p>These records stop a video being uploaded twice or deleted twice. The app uses no cookies of its own and no third-party code.</p>
 
+<h2>How your data is protected</h2>
+<ul>
+<li><strong>No server, nothing to breach.</strong> The app has no server and no database. Your Google data is never sent to us or to anyone else, so there is no copy of it outside your own Chrome, Google Photos and YouTube.</li>
+<li><strong>Encrypted in transit.</strong> Every call the app makes goes over HTTPS (TLS) to Google only: Google Photos, Google’s video download servers and the YouTube Data API. The app talks to no other service.</li>
+<li><strong>The sign-in token.</strong> Google’s standard OAuth sign-in runs in Chrome’s own sign-in window, and the app never sees your password. The app checks that each answer matches the request it sent. It receives only a short-lived access token (about one hour), never a long-lived refresh token, and it has no client secret. The token is kept in Chrome’s memory for this extension only: never written to disk, closed to web pages and other extensions, and cleared when Chrome closes.</li>
+<li><strong>Least access.</strong> The app asks only for the two YouTube permissions it needs. With them it can upload and read, but cannot change or delete anything on YouTube.</li>
+<li><strong>Kept in Chrome’s extension storage.</strong> The records above sit in Chrome’s storage for this extension, on your computer, under your own computer account. Websites and other extensions cannot read them. They hold no passwords, tokens or video contents.</li>
+<li><strong>Video files are not stored.</strong> A video streams from Google Photos to YouTube through the app’s memory and is never saved to disk. A SHA-256 checksum, computed as it streams, lets the app check the copy without keeping the file.</li>
+<li><strong>Locked-down code.</strong> The app runs under Chrome’s Manifest V3 rules: all of its code ships inside the extension, it loads no code from the internet and no third-party libraries, and its source is public for anyone to inspect.</li>
+<li><strong>Short retention.</strong> Records are forgotten after 30 days, as described above, and removing the extension deletes them at once.</li>
+<li><strong>No human access.</strong> No person, including the developer, can see your data, because none of it reaches us.</li>
+</ul>
+
+<h2>Chrome permissions</h2>
+<p>Chrome shows these permissions for the app, and this is what each one is for:</p>
+<ul>
+<li><code>storage</code>: to keep the records listed above in this Chrome.</li>
+<li><code>identity</code>: to sign you in to YouTube with your own Google account.</li>
+<li><code>scripting</code>: to run the app’s code inside your own Google Photos tab.</li>
+<li><code>alarms</code>: for the check that runs once a day.</li>
+<li><code>declarativeNetRequestWithHostAccess</code>: to set the referer header on the app’s own video player frames, so your videos can play inside the app. It applies only to the app’s own pages.</li>
+<li>Access to <code>youtube.com</code>: Chrome asks for this once, the first time you press Play in the app’s player. It is optional.</li>
+</ul>
+
+<h2>This website</h2>
+<p>The app is separate from this website. This website counts page views with Vercel Web Analytics. It uses no cookies and does not follow you from site to site. It records the page you opened, where you came from, and your country, browser and device type. It never sees anything from the app, your videos or your Google accounts. The app itself has no analytics.</p>
+
 <h2>Sharing</h2>
-<p>We do not collect, sell, rent or share your data, because we receive none. There are no ads and no tracking. Data moves only between your browser, Google Photos and YouTube, as you direct.</p>
+<p>We do not collect, sell, rent or share your data from the app, because we receive none. The app has no ads and no tracking. Data moves only between your browser, Google Photos and YouTube, as you direct.</p>
 
 <h2>Google API Services and Limited Use</h2>
 <p>Videos Off My Phone’s use of information received from Google APIs will adhere to the <a href="https://developer.chrome.com/docs/webstore/program-policies/limited-use">Chrome Web Store User Data Policy</a> and the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements. Data is used only to move, check and delete the videos you choose. It is never used for ads and never read by a person.</p>
